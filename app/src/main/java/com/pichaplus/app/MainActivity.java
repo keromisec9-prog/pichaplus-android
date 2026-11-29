@@ -669,6 +669,7 @@ public class MainActivity extends AppCompatActivity {
         ppSplashT0 = android.os.SystemClock.uptimeMillis();
         if (ppIsSlow()) ppShowSlow();
         ppH.postDelayed(() -> { if (!ppSplashGone && !ppReady) ppShowSlow(); }, 1500);
+        ppH.post(() -> { if (isConnected()) ppLoadHome(); });
         ppH.postDelayed(() -> { if (isConnected()) ppLoadHome(); }, 3000);
         ppH.postDelayed(this::ppPoll, 300);
     }
@@ -676,12 +677,12 @@ public class MainActivity extends AppCompatActivity {
     private void ppPoll() {
         if (ppSplashGone || isFinishing()) return;
         long age = android.os.SystemClock.uptimeMillis() - ppSplashT0;
-        if (age >= 10000) { ppHideSplash(); return; }
+        if (age >= 30000) { ppHideSplash(); return; }
         String u = webView != null ? webView.getUrl() : null;
         if (u != null && u.startsWith(OFFLINE_URL)) ppReady = true;
         if (!ppReady && u != null && webView != null) {
             webView.evaluateJavascript(
-                "(function(){try{return !document.getElementById('app-splash')&&!!document.querySelector('.skeleton-card,.card')}catch(e){return false}})()",
+                "(function(){try{return !document.getElementById('app-splash')&&!!document.querySelector('.card:not(.skeleton-card)')}catch(e){return false}})()",
                 ppVal -> { if ("true".equals(ppVal)) ppReady = true; });
         }
         if (ppReady && age >= 5500) { ppHideSplash(); return; }
