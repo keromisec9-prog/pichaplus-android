@@ -944,6 +944,22 @@ public class NativeShortsView extends FrameLayout {
             rl.rightMargin = dp(c, 8);
             rl.bottomMargin = dp(c, 72);
             addView(right, rl);
+            // rail-align
+            final LinearLayout railF = right;
+            addOnLayoutChangeListener(new OnLayoutChangeListener() {
+                @Override public void onLayoutChange(View v, int l, int t, int r, int b, int ol, int ot, int or2, int ob) {
+                    try {
+                        if (seek == null || icFull == null) return;
+                        if (seek.getHeight() == 0 || icFull.getHeight() == 0) return;
+                        if (seek.getVisibility() != VISIBLE || icFull.getVisibility() != VISIBLE) return;
+                        int[] sp = new int[2], fp = new int[2];
+                        seek.getLocationOnScreen(sp);
+                        icFull.getLocationOnScreen(fp);
+                        float d = (sp[1] + seek.getHeight() / 2f) - (fp[1] + icFull.getHeight() / 2f);
+                        if (Math.abs(d) > 1.5f) railF.setTranslationY(railF.getTranslationY() + d);
+                    } catch (Throwable t2) { }
+                }
+            });
 
             icLike = new Ico(c, P_HEART);
             tvLike = label(c, 11);
