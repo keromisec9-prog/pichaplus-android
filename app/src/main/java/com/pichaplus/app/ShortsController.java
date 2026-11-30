@@ -96,6 +96,7 @@ public class ShortsController {
     }
 
     public boolean handleBack() {
+        try { NativeShortsView gv = view; if (gv != null && gv.giftOpen) { gv.giftClose(true); return true; } } catch (Throwable t) { }
         NativeShortsView v = view;
         if (v != null && v.isOverlayShown()) { js("window._mpfNatAct&&window._mpfNatAct('back',0)"); return true; }
         return false;
