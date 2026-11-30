@@ -81,7 +81,7 @@ public class MainActivity extends AppCompatActivity {
     private FrameLayout fullscreenContainer;
     private android.view.View customView;
     private WebChromeClient.CustomViewCallback customViewCallback;
-    private static final String HOME_URL = "https://mypicha.uk/";
+    private static final String HOME_URL = "https://keromisec9-prog.github.io/picha-plus/";
 
     private static boolean isPichaMain(String url) {
         if (url == null) return false;
