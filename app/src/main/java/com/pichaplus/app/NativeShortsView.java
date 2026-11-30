@@ -46,6 +46,7 @@ public class NativeShortsView extends FrameLayout {
 
     private static final int GOLD = 0xFFE5B93C;
     private static final int RED = 0xFFFF3B5C;
+    private static final String P_GIFT = "M20 6h-2.18c.11-.31.18-.65.18-1 0-1.66-1.34-3-3-3-1.05 0-1.96.54-2.5 1.35l-.5.67-.5-.68C10.96 2.54 10.05 2 9 2 7.34 2 6 3.34 6 5c0 .35.07.69.18 1H4c-1.11 0-1.99.89-1.99 2L2 19c0 1.11.89 2 2 2h16c1.11 0 2-.89 2-2V8c0-1.11-.89-2-2-2zm-5-2c.55 0 1 .45 1 1s-.45 1-1 1-1-.45-1-1 .45-1 1-1zM9 4c.55 0 1 .45 1 1s-.45 1-1 1-1-.45-1-1 .45-1 1-1zm11 15H4v-2h16v2zm0-5H4V8h5.08L7 10.83 8.62 12 11 8.76l1-1.36 1 1.36L15.38 12 17 10.83 14.92 8 20 8v6z";
     private static final String P_HEART = "M12 21.35 l-1.45-1.32 C5.4 15.36 2 12.28 2 8.5 C2 5.42 4.42 3 7.5 3 c1.74 0 3.41 0.81 4.5 2.09 C13.09 3.81 14.76 3 16.5 3 C19.58 3 22 5.42 22 8.5 c0 3.78-3.4 6.86-8.55 11.54 L12 21.35 z";
     private static final String P_SHARE = "M18 16.08 c-0.76 0-1.44 0.3-1.96 0.77 L8.91 12.7 c0.05-0.23 0.09-0.46 0.09-0.7 s-0.04-0.47-0.09-0.7 l7.05-4.11 c0.54 0.5 1.25 0.81 2.04 0.81 1.66 0 3-1.34 3-3 s-1.34-3-3-3-3 1.34-3 3 c0 0.24 0.04 0.47 0.09 0.7 L8.04 9.81 C7.5 9.31 6.79 9 6 9 c-1.66 0-3 1.34-3 3 s1.34 3 3 3 c0.79 0 1.5-0.31 2.04-0.81 l7.12 4.16 c-0.05 0.21-0.08 0.43-0.08 0.65 0 1.61 1.31 2.92 2.92 2.92 1.61 0 2.92-1.31 2.92-2.92 s-1.31-2.92-2.92-2.92 z";
     private static final String P_SAVE = "M17 3H7c-1.1 0-1.99 0.9-1.99 2L5 21l7-3 7 3V5c0-1.1-0.9-2-2-2z";
@@ -807,6 +808,11 @@ public class NativeShortsView extends FrameLayout {
             tvFull.setText("Full");
             fullCol = col(c, icFull, 26, new OnClickListener() { @Override public void onClick(View v) { act("full", idx); } }, tvFull);
             right.addView(fullCol);
+
+            Ico icGift = new Ico(c, P_GIFT);
+            TextView tvGift = label(c, 11);
+            tvGift.setText("Gift");
+            right.addView(col(c, icGift, 26, new OnClickListener() { @Override public void onClick(View v) { act("gift", idx); } }, tvGift));
 
             final View.OnClickListener prof = new View.OnClickListener() { @Override public void onClick(View v) { act("profile", idx); } };
             avatarBox = new FrameLayout(c);
