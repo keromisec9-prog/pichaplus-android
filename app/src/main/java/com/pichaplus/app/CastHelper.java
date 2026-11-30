@@ -1233,7 +1233,24 @@ public class CastHelper {
         }
     }
 
+    private int pendSeek;
+    private long lastSeekAt;
+    private final Handler seekH = new Handler(Looper.getMainLooper());
+    private final Runnable seekFire = () -> {
+        int d = pendSeek; pendSeek = 0;
+        if (d == 0) return;
+        lastSeekAt = System.currentTimeMillis();
+        seekByNow(d);
+    };
+
     private void seekBy(final int delta) {
+        pendSeek += delta;
+        seekH.removeCallbacks(seekFire);
+        long gap = lastSeekAt + 1500 - System.currentTimeMillis();
+        seekH.postDelayed(seekFire, Math.max(700, gap));
+    }
+
+    private void seekByNow(final int delta) {
         final String c = activeControl;
         if (c == null) return;
         pool.execute(() -> {
