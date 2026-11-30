@@ -104,6 +104,7 @@ public class NativeShortsView extends FrameLayout {
             @Override public void onPageSelected(int pos) { activate(pos); }
         });
         addView(pager, new LayoutParams(-1, -1));
+        buildGift(c);
         dbgTv = new TextView(c);
         dbgTv.setTextColor(0xFF00FF88);
         dbgTv.setTextSize(10);
@@ -113,6 +114,166 @@ public class NativeShortsView extends FrameLayout {
         dl.topMargin = dp(c, 70);
         dl.rightMargin = dp(c, 8);
         ;
+    }
+
+    // ---------------- gift sheet (native, drawn over the live video) ----------------
+    private static final String[][] GIFTS = {
+        {"g1", "Cheer", "5", "\uD83C\uDF89"}, {"g2", "Clap", "10", "\uD83D\uDC4F"}, {"g3", "Popcorn", "25", "\uD83C\uDF7F"}, {"g4", "Star", "50", "\u2B50"},
+        {"g5", "Crown", "100", "\uD83D\uDC51"}, {"g6", "Trophy", "250", "\uD83C\uDFC6"}, {"g7", "Rocket", "500", "\uD83D\uDE80"}, {"g8", "Diamond", "1000", "\uD83D\uDC8E"}};
+    private FrameLayout giftOv;
+    private TextView giftBal, giftErr, giftSend;
+    private final View[] giftCells = new View[8];
+    private int giftSel = 4, giftIdx = -1;
+    private long giftCoins = -1;
+    private boolean giftBusy;
+    volatile boolean giftOpen;
+    private final Runnable giftTimeout = new Runnable() { @Override public void run() { giftBusy = false; if (giftErr != null) giftErr.setText("Taking too long, try again"); giftPaint(); } };
+
+    private TextView giftTv(Context c, String t, float sp, int color, boolean bold) {
+        TextView v = new TextView(c);
+        v.setText(t); v.setTextSize(sp); v.setTextColor(color);
+        if (bold) v.setTypeface(Typeface.DEFAULT_BOLD);
+        return v;
+    }
+
+    private void buildGift(final Context c) {
+        giftOv = new FrameLayout(c);
+        giftOv.setBackgroundColor(0x99000000);
+        giftOv.setVisibility(GONE);
+        giftOv.setClickable(true);
+        giftOv.setOnClickListener(new OnClickListener() { @Override public void onClick(View v) { giftClose(true); } });
+        LinearLayout sheet = new LinearLayout(c);
+        sheet.setOrientation(LinearLayout.VERTICAL);
+        GradientDrawable bg = new GradientDrawable();
+        bg.setColor(0xFF111111);
+        float r = dp(c, 18);
+        bg.setCornerRadii(new float[]{r, r, r, r, 0, 0, 0, 0});
+        sheet.setBackground(bg);
+        sheet.setPadding(dp(c, 14), dp(c, 14), dp(c, 14), dp(c, 18));
+        sheet.setClickable(true);
+        LinearLayout head = new LinearLayout(c);
+        head.setGravity(Gravity.CENTER_VERTICAL);
+        head.addView(giftTv(c, "Send a gift", 16, Color.WHITE, true), new LinearLayout.LayoutParams(0, -2, 1f));
+        giftBal = giftTv(c, "\u2014", 14, GOLD, true);
+        head.addView(giftBal, new LinearLayout.LayoutParams(-2, -2));
+        TextView x = giftTv(c, "\u00D7", 26, 0xFFAAAAAA, false);
+        x.setPadding(dp(c, 14), 0, dp(c, 4), 0);
+        x.setOnClickListener(new OnClickListener() { @Override public void onClick(View v) { giftClose(true); } });
+        head.addView(x, new LinearLayout.LayoutParams(-2, -2));
+        sheet.addView(head, new LinearLayout.LayoutParams(-1, -2));
+        for (int row = 0; row < 2; row++) {
+            LinearLayout line = new LinearLayout(c);
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);
+            lp.topMargin = dp(c, 10);
+            for (int k = 0; k < 4; k++) {
+                final int gi = row * 4 + k;
+                LinearLayout cell = new LinearLayout(c);
+                cell.setOrientation(LinearLayout.VERTICAL);
+                cell.setGravity(Gravity.CENTER_HORIZONTAL);
+                cell.setPadding(0, dp(c, 8), 0, dp(c, 8));
+                TextView em = giftTv(c, GIFTS[gi][3], 26, Color.WHITE, false);
+                em.setGravity(Gravity.CENTER);
+                TextView nm = giftTv(c, GIFTS[gi][1], 11, Color.WHITE, false);
+                TextView pr = giftTv(c, GIFTS[gi][2], 11, GOLD, false);
+                cell.addView(em, new LinearLayout.LayoutParams(-2, -2));
+                cell.addView(nm, new LinearLayout.LayoutParams(-2, -2));
+                cell.addView(pr, new LinearLayout.LayoutParams(-2, -2));
+                cell.setOnClickListener(new OnClickListener() { @Override public void onClick(View v) { giftSel = gi; giftErr.setText(""); giftPaint(); } });
+                LinearLayout.LayoutParams cp = new LinearLayout.LayoutParams(0, -2, 1f);
+                cp.leftMargin = dp(c, 3); cp.rightMargin = dp(c, 3);
+                line.addView(cell, cp);
+                giftCells[gi] = cell;
+            }
+            sheet.addView(line, lp);
+        }
+        giftErr = giftTv(c, "", 12, 0xFFFF6B6B, false);
+        LinearLayout.LayoutParams ep = new LinearLayout.LayoutParams(-1, -2);
+        ep.topMargin = dp(c, 8); ep.bottomMargin = dp(c, 6);
+        giftErr.setMinHeight(dp(c, 16));
+        sheet.addView(giftErr, ep);
+        giftSend = giftTv(c, "Send", 15, 0xFF000000, true);
+        giftSend.setGravity(Gravity.CENTER);
+        GradientDrawable sb = new GradientDrawable();
+        sb.setColor(GOLD); sb.setCornerRadius(dp(c, 10));
+        giftSend.setBackground(sb);
+        giftSend.setPadding(0, dp(c, 13), 0, dp(c, 13));
+        giftSend.setOnClickListener(new OnClickListener() { @Override public void onClick(View v) { giftTapSend(); } });
+        sheet.addView(giftSend, new LinearLayout.LayoutParams(-1, -2));
+        giftOv.addView(sheet, new LayoutParams(-1, -2, Gravity.BOTTOM));
+        addView(giftOv, new LayoutParams(-1, -1));
+        giftPaint();
+    }
+
+    private void giftPaint() {
+        if (giftOv == null) return;
+        Context c = getContext();
+        for (int k = 0; k < 8; k++) {
+            GradientDrawable g = new GradientDrawable();
+            g.setCornerRadius(dp(c, 12));
+            g.setColor(k == giftSel ? 0xFF2A2412 : 0xFF1A1A1A);
+            g.setStroke(dp(c, k == giftSel ? 2 : 1), k == giftSel ? GOLD : 0xFF333333);
+            giftCells[k].setBackground(g);
+        }
+        giftBal.setText(giftCoins < 0 ? "\u2014" : java.text.NumberFormat.getInstance(java.util.Locale.US).format(giftCoins));
+        if (!giftBusy) {
+            long price = Long.parseLong(GIFTS[giftSel][2]);
+            giftSend.setText(giftCoins >= 0 && giftCoins < price ? "Get coins" : "Send " + GIFTS[giftSel][1] + " \u00B7 " + GIFTS[giftSel][2]);
+        }
+    }
+
+    void giftShow(int idx) {
+        if (giftOv == null) return;
+        giftIdx = idx; giftBusy = false; giftErr.setText("");
+        giftOv.setVisibility(VISIBLE);
+        giftOv.bringToFront();
+        giftOpen = true;
+        giftPaint();
+        host.js("window._mpfNatGiftOpen&&window._mpfNatGiftOpen(" + idx + ")");
+    }
+
+    void giftClose(boolean tell) {
+        if (giftOv == null) return;
+        main.removeCallbacks(giftTimeout);
+        giftOv.setVisibility(GONE);
+        giftOpen = false; giftBusy = false;
+        if (tell) host.js("window.__natGiftHs=null");
+    }
+
+    private void giftTapSend() {
+        if (giftBusy) return;
+        long price = Long.parseLong(GIFTS[giftSel][2]);
+        if (giftCoins >= 0 && giftCoins < price) {
+            giftClose(true);
+            host.js("window._mpfNatGiftBuy&&window._mpfNatGiftBuy()");
+            return;
+        }
+        giftBusy = true;
+        giftErr.setText("");
+        giftSend.setText("Sending\u2026");
+        main.removeCallbacks(giftTimeout);
+        main.postDelayed(giftTimeout, 20000);
+        host.js("window._mpfNatGiftSend&&window._mpfNatGiftSend(" + giftIdx + ",'" + GIFTS[giftSel][0] + "')");
+    }
+
+    void giftState(JSONObject o) {
+        if (o.has("bal")) giftCoins = o.optLong("bal", -1);
+        String m = o.optString("msg", "");
+        if (m.length() > 0 && giftErr != null) giftErr.setText(m);
+        giftPaint();
+    }
+
+    void giftResult(JSONObject o) {
+        main.removeCallbacks(giftTimeout);
+        giftBusy = false;
+        if (o.has("bal")) giftCoins = o.optLong("bal", giftCoins);
+        String m = o.optString("msg", "");
+        if (o.optBoolean("ok")) {
+            giftClose(true);
+            try { android.widget.Toast.makeText(getContext(), m, android.widget.Toast.LENGTH_SHORT).show(); } catch (Throwable t) { }
+            return;
+        }
+        giftErr.setText(m);
+        giftPaint();
     }
 
     // ---------------- public API (UI thread) ----------------
@@ -251,6 +412,7 @@ public class NativeShortsView extends FrameLayout {
     }
 
     void close() {
+        giftClose(false);
         setShown(false);
         releaseAll();
         main.removeCallbacksAndMessages(null);
@@ -812,7 +974,7 @@ public class NativeShortsView extends FrameLayout {
             Ico icGift = new Ico(c, P_GIFT);
             TextView tvGift = label(c, 11);
             tvGift.setText("Gift");
-            right.addView(col(c, icGift, 26, new OnClickListener() { @Override public void onClick(View v) { act("gift", idx); } }, tvGift));
+            right.addView(col(c, icGift, 26, new OnClickListener() { @Override public void onClick(View v) { giftShow(idx); } }, tvGift));
 
             final View.OnClickListener prof = new View.OnClickListener() { @Override public void onClick(View v) { act("profile", idx); } };
             avatarBox = new FrameLayout(c);

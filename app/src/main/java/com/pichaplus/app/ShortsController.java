@@ -51,6 +51,20 @@ public class ShortsController {
         act.runOnUiThread(() -> { try { if (view != null) view.applyState(new JSONObject(json)); } catch (Throwable t) { } });
     }
 
+    @JavascriptInterface public boolean giftIsOpen() { NativeShortsView v = view; return v != null && v.giftOpen; }
+
+    @JavascriptInterface public void giftClose() {
+        act.runOnUiThread(() -> { try { if (view != null) view.giftClose(false); } catch (Throwable t) { } });
+    }
+
+    @JavascriptInterface public void giftState(final String json) {
+        act.runOnUiThread(() -> { try { if (view != null) view.giftState(new JSONObject(json)); } catch (Throwable t) { } });
+    }
+
+    @JavascriptInterface public void giftResult(final String json) {
+        act.runOnUiThread(() -> { try { if (view != null) view.giftResult(new JSONObject(json)); } catch (Throwable t) { } });
+    }
+
     @JavascriptInterface public boolean canSave(final int idx) {
         try { NativeShortsView v = view; return v != null && v.canSave(idx); } catch (Throwable t) { return false; }
     }
