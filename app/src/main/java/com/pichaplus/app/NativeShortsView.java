@@ -387,6 +387,7 @@ public class NativeShortsView extends FrameLayout {
             clipR = new android.graphics.Rect(cx0, cy0, cx0 + Math.round(s.optInt("cw") * dd), cy0 + Math.round(s.optInt("ch") * dd));
         } else clipR = null;
         setClipBounds(clipR);
+        modal = s.optInt("m") == 1;
         overlay = s.optInt("o") == 1;
         full = s.optInt("f") == 1;
         auto = s.optInt("a") == 1;
@@ -394,9 +395,11 @@ public class NativeShortsView extends FrameLayout {
         setShown(v);
     }
 
+    private boolean modal;
     boolean isOverlayShown() { return shown && overlay && getVisibility() == VISIBLE; }
 
     @Override public boolean dispatchTouchEvent(MotionEvent ev) {
+        if (modal && ev.getActionMasked() == MotionEvent.ACTION_DOWN) return false;
         if (clipR != null && ev.getActionMasked() == MotionEvent.ACTION_DOWN && !clipR.contains(Math.round(ev.getX()), Math.round(ev.getY()))) return false;
         return super.dispatchTouchEvent(ev);
     }
