@@ -221,6 +221,7 @@ public class CastHelper {
         pool.execute(() -> {
             try {
                 pushMedia(c, u, t);
+                startWatch(c);
                 if (clip > 0) startClipLoop(c, clip, st);
             } catch (Exception e) {
                 toast("Could not send to TV");
@@ -569,7 +570,38 @@ public class CastHelper {
         return t;
     }
 
+    private boolean castBatteryOk() {
+        try {
+            android.os.PowerManager pm = (android.os.PowerManager) act.getSystemService(Context.POWER_SERVICE);
+            return pm == null || pm.isIgnoringBatteryOptimizations(act.getPackageName());
+        } catch (Throwable t) { return true; }
+    }
+
+    private void askBatteryForCast() {
+        try {
+            new android.app.AlertDialog.Builder(act, android.R.style.Theme_DeviceDefault_Dialog_Alert)
+                .setTitle("Allow background access")
+                .setMessage("To keep your stream playing on the TV while your screen is off, MyPicha+ needs background access. Allow it, then tap Cast again.")
+                .setPositiveButton("Allow", (d, w) -> {
+                    try {
+                        android.content.Intent i = new android.content.Intent(android.provider.Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS,
+                            android.net.Uri.parse("package:" + act.getPackageName()));
+                        act.startActivity(i);
+                    } catch (Throwable t) {
+                        try { act.startActivity(new android.content.Intent(android.provider.Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)); } catch (Throwable t2) { }
+                    }
+                })
+                .setNegativeButton("Cancel", null)
+                .show();
+        } catch (Throwable t) { }
+    }
+
     private void startSearch() {
+        if (!castBatteryOk()) { askBatteryForCast(); return; }
+        startSearchGo();
+    }
+
+    private void startSearchGo() {
         openSheet("Cast to TV", "Searching for TVs...");
         discover();
     }
@@ -1109,6 +1141,7 @@ public class CastHelper {
                     try { soap(old, "Stop", "<InstanceID>0</InstanceID>"); } catch (Exception ignore) {}
                 }
                 pushMedia(dev[1], url, title);
+                startWatch(dev[1]);
                 final int ra = resumeAt;
                 resumeAt = 0;
                 if (ra > 5) {
@@ -1145,6 +1178,77 @@ public class CastHelper {
         });
     }
 
+    private volatile long monToken = 0;
+    private volatile int recPos = 0;
+    private volatile int monDur = 0;
+
+    private void startWatch(final String control) {
+        try { CastKeepService.start(act); } catch (Throwable t) { }
+        final long tok = ++monToken;
+        final long born = System.currentTimeMillis();
+        recPos = 0; monDur = 0;
+        pool.execute(() -> {
+            String prev = "";
+            long playSince = 0, lastRec = 0;
+            int recovered = 0, bad = 0;
+            while (true) {
+                try { Thread.sleep(3000); } catch (InterruptedException e) { return; }
+                if (tok != monToken) return;
+                String ac = activeControl;
+                if (ac == null) { if (System.currentTimeMillis() - born > 30000) return; continue; }
+                if (!ac.equals(control)) return;
+                try {
+                    String ti = soap(control, "GetTransportInfo", "<InstanceID>0</InstanceID>");
+                    bad = 0;
+                    Matcher ms = Pattern.compile("(?s)<CurrentTransportState>(.*?)</CurrentTransportState>").matcher(ti);
+                    String stt = ms.find() ? ms.group(1).trim() : "";
+                    long now = System.currentTimeMillis();
+                    if (stt.equals("PLAYING")) {
+                        if (!(prev.equals("PLAYING") || prev.equals("TRANSITIONING") || prev.equals("PAUSED_PLAYBACK"))) playSince = now;
+                        try {
+                            String info = soap(control, "GetPositionInfo", "<InstanceID>0</InstanceID>");
+                            int p = readTime(info, "RelTime");
+                            int d = readTime(info, "TrackDuration");
+                            if (p > 0) recPos = p;
+                            if (d > 0) monDur = d;
+                        } catch (Exception ig) { }
+                    } else if (stt.equals("STOPPED") && (prev.equals("PLAYING") || prev.equals("TRANSITIONING"))
+                        && playSince > 0 && now - playSince >= 120000 && now - lastRec >= 60000
+                        && castClipSecs <= 0 && recovered < 20) {
+                        int dur = monDur > 0 ? monDur : (probeDur > 0 ? probeDur : curDur);
+                        int back = recPos;
+                        String cu = castUrl;
+                        if (dur > 0 && back > 0 && back < dur - 20 && !cu.isEmpty()) {
+                            String mi = soap(control, "GetMediaInfo", "<InstanceID>0</InstanceID>");
+                            Matcher um = Pattern.compile("(?s)<CurrentURI>(.*?)</CurrentURI>").matcher(mi);
+                            String cur = um.find() ? um.group(1).trim() : "";
+                            if (cur.isEmpty() || sameMedia(cur, cu)) {
+                                recovered++;
+                                lastRec = now;
+                                toast("Reconnecting\u2026");
+                                pushMedia(control, cu, castTitle);
+                                for (int w = 0; w < 15; w++) {
+                                    Thread.sleep(1000);
+                                    try {
+                                        String t1 = soap(control, "GetTransportInfo", "<InstanceID>0</InstanceID>");
+                                        if (t1.contains("<CurrentTransportState>PLAYING<")) break;
+                                    } catch (Exception ig) { }
+                                }
+                                try { seekTo(control, Math.max(0, back - 2)); } catch (Exception ig) { }
+                                prev = "";
+                                playSince = System.currentTimeMillis();
+                                continue;
+                            }
+                        }
+                    }
+                    prev = stt;
+                } catch (Exception ex) {
+                    if (++bad >= 10) return;
+                }
+            }
+        });
+    }
+
     private void pushMedia(String control, String url, String title) throws Exception {
         String mime = url.toLowerCase().contains(".m3u8") ? "application/vnd.apple.mpegurl" : "video/mp4";
         String didl = "<DIDL-Lite xmlns=\"urn:schemas-upnp-org:metadata-1-0/DIDL-Lite/\" "
@@ -1169,6 +1273,8 @@ public class CastHelper {
         activeControl = null;
         paused = false;
         loopToken++;
+        monToken++;
+        try { CastKeepService.stop(act); } catch (Throwable t) { }
         castUrl = "";
         castTitle = "";
         castClipSecs = 0;
