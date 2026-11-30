@@ -631,21 +631,6 @@ public class CastHelper {
         LinearLayout.LayoutParams tl = new LinearLayout.LayoutParams(0, WRAP, 1f);
         tl.setMargins(dp(14), 0, dp(10), 0);
         bar.addView(ttl, tl);
-        TextView cpy = text("Copy link", 12, 0xFFFFFFFF, true); // cast-copy-btn
-        cpy.setPadding(dp(10), dp(6), dp(10), dp(6));
-        cpy.setBackground(round(0x66000000, 14, 0, 0));
-        cpy.setOnClickListener(v -> {
-            try {
-                String u = castUrl == null ? "" : castUrl;
-                if (u.isEmpty()) { toast("No link yet"); return; }
-                ((android.content.ClipboardManager) act.getSystemService(Context.CLIPBOARD_SERVICE))
-                    .setPrimaryClip(android.content.ClipData.newPlainText("cast", u));
-                toast("Link copied");
-            } catch (Throwable t) { toast("Could not copy"); }
-        });
-        LinearLayout.LayoutParams cpl = new LinearLayout.LayoutParams(WRAP, WRAP);
-        cpl.rightMargin = dp(10);
-        bar.addView(cpy, cpl);
         bar.addView(new Glyph(act, Glyph.CAST), new LinearLayout.LayoutParams(dp(24), dp(24)));
         top.addView(bar, new FrameLayout.LayoutParams(MATCH, WRAP, Gravity.TOP));
         back.setOnClickListener(v -> closeController());
@@ -943,6 +928,8 @@ public class CastHelper {
         pollLoop();
     }
 
+    private String dbgTvState = "";
+    private int dbgN;
     private void pollLoop() {
         final String control = activeControl;
         pool.execute(() -> {
@@ -951,6 +938,15 @@ public class CastHelper {
                 try {
                     String info = soap(control, "GetPositionInfo", "<InstanceID>0</InstanceID>");
                     int pos = readTime(info, "RelTime");
+                    if (dbgN++ % 3 == 0) {
+                        try {
+                            String ti0 = soap(control, "GetTransportInfo", "<InstanceID>0</InstanceID>");
+                            Matcher ms0 = Pattern.compile("(?s)<CurrentTransportState>(.*?)</CurrentTransportState>").matcher(ti0);
+                            Matcher mt0 = Pattern.compile("(?s)<CurrentTransportStatus>(.*?)</CurrentTransportStatus>").matcher(ti0);
+                            String sNow = (ms0.find() ? ms0.group(1).trim() : "?") + "/" + (mt0.find() ? mt0.group(1).trim() : "?");
+                            if (!sNow.equals(dbgTvState)) { dbgTvState = sNow; toast("TV: " + sNow); }
+                        } catch (Exception ig2) { }
+                    }
                     int d0 = readTime(info, "TrackDuration");
                     if (d0 <= 0 && curDur <= 0) {
                         try {
