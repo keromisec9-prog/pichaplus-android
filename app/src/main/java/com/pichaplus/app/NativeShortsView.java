@@ -894,14 +894,20 @@ public class NativeShortsView extends FrameLayout {
             right.addView(avatarWrap, avl);
             if (oc.length == 5) {
                 right.addView(oc[0]);
+                right.addView(oc[1]);
                 right.addView(commentsCol);
                 right.addView(oc[2]);
-                right.addView(oc[1]);
-                right.addView(oc[4]);
+                if (oc.length > 5) right.addView(oc[5]);
                 right.addView(oc[3]);
+                right.addView(oc[4]);
             } else {
-                for (int k = 0; k < oc.length; k++) right.addView(oc[k]);
+                right.addView(oc[0]);
+                right.addView(oc[1]);
                 right.addView(commentsCol);
+                right.addView(oc[2]);
+                if (oc.length > 5) right.addView(oc[5]);
+                right.addView(oc[3]);
+                right.addView(oc[4]);
             }
 
             LinearLayout info = new LinearLayout(c);
