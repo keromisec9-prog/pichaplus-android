@@ -625,12 +625,14 @@ public class CastHelper {
         sheetList.removeAllViews();
         if (list.isEmpty()) {
             sheetStatus.setText("No TVs found. Check that the phone and TV are on the same Wi-Fi and that media streaming (DLNA) is on.");
+            sheetList.addView(smoothCastRow(), lp(MATCH, WRAP, 0, 14, 0, 0));
             return;
         }
         sheetStatus.setText("Tap your TV");
         for (final String[] d : list) {
             sheetList.addView(sheetBtn(d[0], () -> { closeSheet(); play(d); }));
         }
+        sheetList.addView(smoothCastRow(), lp(MATCH, WRAP, 0, 14, 0, 0));
     }
 
     // ---------------------------------------------------------------- controller screen
@@ -732,6 +734,7 @@ public class CastHelper {
         sub.setSingleLine(true);
         sub.setEllipsize(TextUtils.TruncateAt.END);
         panel.addView(sub, lp(MATCH, WRAP, 0, 3, 0, 0));
+        panel.addView(smoothCastRow(), lp(MATCH, WRAP, 0, 12, 0, 0));
 
         LinearLayout controls = new LinearLayout(act);
         controls.setOrientation(LinearLayout.HORIZONTAL);
@@ -1299,6 +1302,85 @@ public class CastHelper {
     private volatile int stopPause = 600;
     private volatile boolean clearFirst = false;
     private final CastRelay relay = new CastRelay();
+    private volatile Boolean castMode = null;
+
+    private void confirmRelayOff(final Runnable onConfirm) {
+        try {
+            final Dialog dlg = new Dialog(act);
+            dlg.requestWindowFeature(Window.FEATURE_NO_TITLE);
+            LinearLayout card = new LinearLayout(act);
+            card.setOrientation(LinearLayout.VERTICAL);
+            card.setPadding(dp(24), dp(24), dp(24), dp(18));
+            card.setBackground(round(0xFF181818, 24, 0, 0));
+            TextView t = text("Turn off smooth casting?", 17, 0xFFFFFFFF, true);
+            card.addView(t, new LinearLayout.LayoutParams(MATCH, WRAP));
+            TextView m = text("Casting will not be stable. The stream may stop or turn off at irregular intervals. This applies from your next cast, not the one playing now.", 14, 0xFFCCCCCC, false);
+            card.addView(m, lp(MATCH, WRAP, 0, 12, 0, 0));
+            LinearLayout btns = new LinearLayout(act);
+            btns.setOrientation(LinearLayout.HORIZONTAL);
+            btns.setGravity(Gravity.END);
+            TextView cancel = text("Cancel", 15, 0xFFFFFFFF, true);
+            cancel.setPadding(dp(22), dp(14), dp(22), dp(14));
+            cancel.setBackground(round(0xFF2A2A2A, 12, 0, 0));
+            cancel.setOnClickListener(v -> dlg.dismiss());
+            TextView off = text("Turn off", 15, 0xFF111111, true);
+            off.setPadding(dp(22), dp(14), dp(22), dp(14));
+            off.setBackground(round(0xFFFF5A5A, 12, 0, 0));
+            off.setOnClickListener(v -> { dlg.dismiss(); onConfirm.run(); });
+            btns.addView(cancel, new LinearLayout.LayoutParams(WRAP, WRAP));
+            btns.addView(off, lp(WRAP, WRAP, 10, 0, 0, 0));
+            card.addView(btns, lp(MATCH, WRAP, 0, 20, 0, 0));
+            dlg.setContentView(card);
+            dlg.getWindow().setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(0x00000000));
+            dlg.getWindow().setLayout(act.getResources().getDisplayMetrics().widthPixels - dp(40), WRAP);
+            dlg.show();
+        } catch (Throwable t) { onConfirm.run(); }
+    }
+
+    private View smoothCastRow() {
+        final LinearLayout col = new LinearLayout(act);
+        col.setOrientation(LinearLayout.VERTICAL);
+        col.setPadding(dp(14), dp(12), dp(14), dp(12));
+        col.setBackground(round(0xFF151515, 12, 1, LINE));
+        LinearLayout row = new LinearLayout(act);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        row.addView(text("Smooth casting", 14, 0xFFFFFFFF, true), new LinearLayout.LayoutParams(0, WRAP, 1f));
+        final android.widget.Switch sw = new android.widget.Switch(act);
+        sw.setChecked(relayOn());
+        row.addView(sw, new LinearLayout.LayoutParams(WRAP, WRAP));
+        col.addView(row, new LinearLayout.LayoutParams(MATCH, WRAP));
+        final TextView note = text("", 12, GREY, false);
+        col.addView(note, lp(MATCH, WRAP, 0, 8, 0, 0));
+        final Runnable paint = () -> {
+            boolean on = relayOn();
+            if (on) {
+                note.setText("Keep MyPicha+ running while you cast. Your phone keeps the stream steady.");
+                note.setTextColor(GREY);
+            } else {
+                note.setText("Smooth casting is off. The stream may stop or turn off at irregular intervals. The change applies from your next cast.");
+                note.setTextColor(0xFFFF6B6B);
+            }
+            try {
+                sw.setThumbTintList(ColorStateList.valueOf(on ? GOLD : 0xFF9AA0AC));
+                sw.setTrackTintList(ColorStateList.valueOf(on ? 0x66E5B93C : 0xFF333640));
+            } catch (Throwable t) { }
+        };
+        paint.run();
+        final boolean[] guard = {false};
+        sw.setOnCheckedChangeListener((b, on) -> {
+            if (guard[0]) return;
+            if (on) { setRelayOn(true); paint.run(); return; }
+            guard[0] = true; sw.setChecked(true); guard[0] = false;
+            confirmRelayOff(() -> {
+                guard[0] = true; sw.setChecked(false); guard[0] = false;
+                setRelayOn(false);
+                paint.run();
+            });
+        });
+        return col;
+    }
+
 
     private boolean relayOn() {
         try { return act.getSharedPreferences("pp_cast_opts", Context.MODE_PRIVATE).getBoolean("relay", true); } catch (Throwable t) { return true; }
@@ -1309,7 +1391,8 @@ public class CastHelper {
     }
 
     private String tvUrl(String u) {
-        if (u == null || !relayOn()) return u;
+        if (castMode == null) castMode = relayOn();
+        if (u == null || !castMode) return u;
         String l = u.toLowerCase(Locale.US);
         if (!(l.startsWith("http://") || l.startsWith("https://")) || l.contains(".m3u8")) return u;
         try { return relay.urlFor(u); } catch (Throwable t) { toast("Smooth casting unavailable, using direct link"); return u; }
@@ -1348,6 +1431,7 @@ public class CastHelper {
         monToken++;
         try { CastKeepService.stop(act); } catch (Throwable t) { }
         try { relay.stop(); } catch (Throwable t) { }
+        castMode = null;
         castUrl = "";
         castTitle = "";
         castClipSecs = 0;
