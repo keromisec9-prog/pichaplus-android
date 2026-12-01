@@ -734,7 +734,6 @@ public class CastHelper {
         sub.setSingleLine(true);
         sub.setEllipsize(TextUtils.TruncateAt.END);
         panel.addView(sub, lp(MATCH, WRAP, 0, 3, 0, 0));
-        panel.addView(smoothCastRow(), lp(MATCH, WRAP, 0, 12, 0, 0));
 
         LinearLayout controls = new LinearLayout(act);
         controls.setOrientation(LinearLayout.HORIZONTAL);
@@ -929,6 +928,7 @@ public class CastHelper {
         inApp.setBackground(round(CARD, 14, 1, LINE));
         inApp.addView(text("Play in app instead", 14, 0xFFFFFFFF, true), lp(WRAP, WRAP, 0, 0, 0, 0));
         panel.addView(inApp, lp(MATCH, WRAP, 0, 8, 0, 0));
+        panel.addView(smoothCastRow(), lp(MATCH, WRAP, 0, 12, 0, 0));
         inApp.setOnClickListener(v -> {
             final String c = activeControl;
             final int fallback = lastPos;
