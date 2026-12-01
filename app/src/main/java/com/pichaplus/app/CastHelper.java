@@ -1089,6 +1089,8 @@ public class CastHelper {
     }
 
     private boolean sameMedia(String a, String b) {
+        a = relay.resolve(a);
+        b = relay.resolve(b);
         if (a == null || b == null || a.isEmpty() || b.isEmpty()) return false;
         return a.split("\\?")[0].equals(b.split("\\?")[0]);
     }
@@ -1240,7 +1242,8 @@ public class CastHelper {
                                 recovered++;
                                 lastRec = now;
                                 toast("Reconnecting\u2026");
-                                pushMedia(control, cu, castTitle);
+                                stopPause = 5000;
+                                try { pushMedia(control, cu, castTitle); } finally { stopPause = 600; }
                                 for (int w = 0; w < 15; w++) {
                                     Thread.sleep(1000);
                                     try {
@@ -1265,7 +1268,9 @@ public class CastHelper {
 
     private void pushMedia(String control, String url, String title) throws Exception {
         for (int attempt = 0; attempt < 2; attempt++) {
-            pushMediaOnce(control, url, title);
+            int keepPause = stopPause;
+            if (attempt > 0) { stopPause = 8000; clearFirst = true; }
+            try { pushMediaOnce(control, url, title); } finally { stopPause = keepPause; clearFirst = false; }
             if (verifyStarted(control) != 0) return;
             if (attempt == 0) toast("TV didn't load it, retrying\u2026");
         }
@@ -1278,14 +1283,41 @@ public class CastHelper {
             try { Thread.sleep(1000); } catch (InterruptedException e) { return -1; }
             try {
                 String ti = soap(control, "GetTransportInfo", "<InstanceID>0</InstanceID>");
-                if (ti.contains("<CurrentTransportState>PLAYING<") || ti.contains("<CurrentTransportState>PAUSED_PLAYBACK<")) return 1;
+                if (ti.contains("<CurrentTransportState>PAUSED_PLAYBACK<")) return 1;
+                if (ti.contains("<CurrentTransportState>PLAYING<")) {
+                    try {
+                        int rt = readTime(soap(control, "GetPositionInfo", "<InstanceID>0</InstanceID>"), "RelTime");
+                        if (rt >= 3) return 1;
+                    } catch (Exception ig2) { }
+                }
                 if (i >= 4 && (ti.contains("<CurrentTransportState>STOPPED<") || ti.contains("<CurrentTransportState>NO_MEDIA_PRESENT<"))) return 0;
             } catch (Exception ig) { }
         }
         return -1;
     }
 
+    private volatile int stopPause = 600;
+    private volatile boolean clearFirst = false;
+    private final CastRelay relay = new CastRelay();
+
+    private boolean relayOn() {
+        try { return act.getSharedPreferences("pp_cast_opts", Context.MODE_PRIVATE).getBoolean("relay", true); } catch (Throwable t) { return true; }
+    }
+
+    private void setRelayOn(boolean on) {
+        act.getSharedPreferences("pp_cast_opts", Context.MODE_PRIVATE).edit().putBoolean("relay", on).apply();
+    }
+
+    private String tvUrl(String u) {
+        if (u == null || !relayOn()) return u;
+        String l = u.toLowerCase(Locale.US);
+        if (!(l.startsWith("http://") || l.startsWith("https://")) || l.contains(".m3u8")) return u;
+        try { return relay.urlFor(u); } catch (Throwable t) { toast("Smooth casting unavailable, using direct link"); return u; }
+    }
+
+
     private void pushMediaOnce(String control, String url, String title) throws Exception {
+        url = tvUrl(url);
         String mime = url.toLowerCase().contains(".m3u8") ? "application/vnd.apple.mpegurl" : "video/mp4";
         String didl = "<DIDL-Lite xmlns=\"urn:schemas-upnp-org:metadata-1-0/DIDL-Lite/\" "
             + "xmlns:dc=\"http://purl.org/dc/elements/1.1/\" "
@@ -1296,7 +1328,11 @@ public class CastHelper {
             + "<res protocolInfo=\"http-get:*:" + mime + ":*\">" + esc(url) + "</res>"
             + "</item></DIDL-Lite>";
         try { soap(control, "Stop", "<InstanceID>0</InstanceID>"); } catch (Exception ignore) {}
-        Thread.sleep(600);
+        Thread.sleep(stopPause);
+        if (clearFirst) {
+            try { soap(control, "SetAVTransportURI", "<InstanceID>0</InstanceID><CurrentURI></CurrentURI><CurrentURIMetaData></CurrentURIMetaData>"); } catch (Exception ignore) {}
+            Thread.sleep(3000);
+        }
         soap(control, "SetAVTransportURI",
             "<InstanceID>0</InstanceID><CurrentURI>" + esc(url) + "</CurrentURI>"
                 + "<CurrentURIMetaData>" + esc(didl) + "</CurrentURIMetaData>");
@@ -1311,6 +1347,7 @@ public class CastHelper {
         loopToken++;
         monToken++;
         try { CastKeepService.stop(act); } catch (Throwable t) { }
+        try { relay.stop(); } catch (Throwable t) { }
         castUrl = "";
         castTitle = "";
         castClipSecs = 0;
