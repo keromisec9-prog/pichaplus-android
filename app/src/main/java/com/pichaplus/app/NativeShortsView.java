@@ -889,7 +889,7 @@ public class NativeShortsView extends FrameLayout {
         VideoBox box;
         View grad;
         TextView tvMeta, tvTitle, tvDesc, tvCta, tvLike, tvSave, tvSaveCnt, tvComCnt;
-        Ico icLike, icSave, icAuto, icFull;
+        Ico icLike, icSave, icAuto, icFull, icMenu;
         LinearLayout ctaBtn, fullCol;
         FrameLayout backBtn, pauseCircle;
         ProgressBar spin;
@@ -952,13 +952,13 @@ public class NativeShortsView extends FrameLayout {
             addOnLayoutChangeListener(new OnLayoutChangeListener() {
                 @Override public void onLayoutChange(View v, int l, int t, int r, int b, int ol, int ot, int or2, int ob) {
                     try {
-                        if (seek == null || icFull == null) return;
-                        if (seek.getHeight() == 0 || icFull.getHeight() == 0) return;
-                        if (seek.getVisibility() != VISIBLE || icFull.getVisibility() != VISIBLE) return;
+                        if (seek == null || icMenu == null) return;
+                        if (seek.getHeight() == 0 || icMenu.getHeight() == 0) return;
+                        if (seek.getVisibility() != VISIBLE || icMenu.getVisibility() != VISIBLE) return;
                         int[] sp = new int[2], fp = new int[2];
                         seek.getLocationOnScreen(sp);
-                        icFull.getLocationOnScreen(fp);
-                        float d = (sp[1] + seek.getHeight() / 2f) - (fp[1] + icFull.getHeight() / 2f);
+                        icMenu.getLocationOnScreen(fp);
+                        float d = (sp[1] + seek.getHeight() / 2f) - (fp[1] + icMenu.getHeight() / 2f);
                         if (Math.abs(d) > 1.5f) railF.setTranslationY(railF.getTranslationY() + d);
                     } catch (Throwable t2) { }
                 }
@@ -982,7 +982,10 @@ public class NativeShortsView extends FrameLayout {
             icAuto = new Ico(c, P_AUTO_ON);
             TextView tvAuto = label(c, 11);
             tvAuto.setText("Auto");
-            right.addView(col(c, icAuto, 26, new OnClickListener() { @Override public void onClick(View v) { act("auto", idx); } }, tvAuto));
+            icMenu = new Ico(c, "M3 18h18v-2H3v2zm0-5h18v-2H3v2zm0-7v2h18V6H3z");
+            TextView tvMenu = label(c, 11);
+            tvMenu.setText("Menu");
+            right.addView(col(c, icMenu, 26, new OnClickListener() { @Override public void onClick(View v) { showMenu(false); } }, tvMenu));
 
             icFull = new Ico(c, P_FULL_IN);
             TextView tvFull = label(c, 11);
@@ -1187,6 +1190,13 @@ public class NativeShortsView extends FrameLayout {
             addView(speedPill, spl);
 
             final GestureDetector g = new GestureDetector(c, new GestureDetector.SimpleOnGestureListener() {
+                @Override public void onLongPress(MotionEvent e) {
+                    float w = getWidth(), x = e.getX();
+                    if (x > w * 0.22f && x < w * 0.78f) {
+                        try { performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS); } catch (Throwable t2) { }
+                        showMenu(true);
+                    }
+                }
                 @Override public boolean onDown(MotionEvent e) { return true; }
                 @Override public boolean onSingleTapConfirmed(MotionEvent e) { if (SystemClock.uptimeMillis() - lastHeart < 600) { spawnHeart(e.getX(), e.getY()); return true; } togglePause(idx); return true; }
                 @Override public boolean onDoubleTap(MotionEvent e) { boolean again = SystemClock.uptimeMillis() - lastHeart < 600; if (!again) act("dbl", idx); spawnHeart(e.getX(), e.getY()); return true; }
@@ -1194,6 +1204,58 @@ public class NativeShortsView extends FrameLayout {
             setOnTouchListener(new OnTouchListener() {
                 @Override public boolean onTouch(View v, MotionEvent e) { g.onTouchEvent(e); return true; }
             });
+        }
+
+        private android.widget.PopupWindow menuPop;
+
+        private View menuRow(Context c, String label, String state, boolean on, final Runnable go) {
+            LinearLayout r = new LinearLayout(c);
+            r.setOrientation(LinearLayout.HORIZONTAL);
+            r.setGravity(Gravity.CENTER_VERTICAL);
+            r.setPadding(dp(c, 16), dp(c, 13), dp(c, 16), dp(c, 13));
+            TextView a = new TextView(c);
+            a.setText(label);
+            a.setTextColor(Color.WHITE);
+            a.setTextSize(15);
+            r.addView(a, new LinearLayout.LayoutParams(0, -2, 1f));
+            if (state.length() > 0) {
+                TextView b = new TextView(c);
+                b.setText(state);
+                b.setTextColor(on ? GOLD : 0xFF9AA0AC);
+                b.setTextSize(14);
+                b.setTypeface(Typeface.DEFAULT_BOLD);
+                r.addView(b, new LinearLayout.LayoutParams(-2, -2));
+            }
+            r.setOnClickListener(new OnClickListener() {
+                @Override public void onClick(View v) {
+                    try { if (menuPop != null) menuPop.dismiss(); } catch (Throwable t) { }
+                    go.run();
+                }
+            });
+            return r;
+        }
+
+        void showMenu(boolean center) {
+            try {
+                final Context c = getContext();
+                if (menuPop != null && menuPop.isShowing()) { menuPop.dismiss(); return; }
+                LinearLayout card = new LinearLayout(c);
+                card.setOrientation(LinearLayout.VERTICAL);
+                GradientDrawable bg = new GradientDrawable();
+                bg.setColor(0xF2202020);
+                bg.setCornerRadius(dp(c, 16));
+                card.setBackground(bg);
+                card.setPadding(dp(c, 4), dp(c, 6), dp(c, 4), dp(c, 6));
+                card.addView(menuRow(c, "Auto-scroll", auto ? "On" : "Off", auto, new Runnable() { @Override public void run() { act("auto", idx); } }));
+                if (!overlay || full) card.addView(menuRow(c, full ? "Exit full screen" : "Full screen", "", false, new Runnable() { @Override public void run() { act("full", idx); } }));
+                final android.widget.PopupWindow pw = new android.widget.PopupWindow(card, dp(c, 230), -2, true);
+                pw.setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(0x00000000));
+                pw.setOutsideTouchable(true);
+                pw.setElevation(dp(c, 10));
+                menuPop = pw;
+                if (center) pw.showAtLocation(this, Gravity.CENTER, 0, 0);
+                else pw.showAtLocation(this, Gravity.BOTTOM | Gravity.END, dp(c, 72), dp(c, 90));
+            } catch (Throwable t) { }
         }
 
         long lastHeart = 0;
@@ -1432,7 +1494,7 @@ public class NativeShortsView extends FrameLayout {
         void applyFlags() {
             icAuto.setPathData(auto ? P_AUTO_ON : P_AUTO_OFF);
             icFull.setPathData(full ? P_FULL_OUT : P_FULL_IN);
-            fullCol.setVisibility((!overlay || full) ? VISIBLE : GONE);
+            fullCol.setVisibility(GONE);
             backBtn.setVisibility(overlay ? VISIBLE : GONE);
             applyCta();
         }
