@@ -890,6 +890,7 @@ public class NativeShortsView extends FrameLayout {
         View grad;
         TextView tvMeta, tvTitle, tvDesc, tvCta, tvLike, tvSave, tvSaveCnt, tvComCnt;
         Ico icLike, icSave, icAuto, icFull, icMenu;
+        View icGiftR;
         LinearLayout ctaBtn, fullCol;
         FrameLayout backBtn, pauseCircle;
         ProgressBar spin;
@@ -958,7 +959,13 @@ public class NativeShortsView extends FrameLayout {
                         int[] sp = new int[2], fp = new int[2];
                         seek.getLocationOnScreen(sp);
                         icMenu.getLocationOnScreen(fp);
-                        float d = (sp[1] + seek.getHeight() / 2f) - (fp[1] + icMenu.getHeight() / 2f);
+                        float slot = 0f;
+                        if (icGiftR != null && icGiftR.isShown() && icGiftR.getHeight() > 0) {
+                            int[] gp = new int[2];
+                            icGiftR.getLocationOnScreen(gp);
+                            slot = (fp[1] + icMenu.getHeight() / 2f) - (gp[1] + icGiftR.getHeight() / 2f);
+                        }
+                        float d = (sp[1] + seek.getHeight() / 2f - slot) - (fp[1] + icMenu.getHeight() / 2f);
                         if (Math.abs(d) > 1.5f) railF.setTranslationY(railF.getTranslationY() + d);
                     } catch (Throwable t2) { }
                 }
@@ -996,6 +1003,7 @@ public class NativeShortsView extends FrameLayout {
             Ico icGift = new Ico(c, P_GIFT);
             TextView tvGift = label(c, 11);
             tvGift.setText("Gift");
+            icGiftR = icGift;
             right.addView(col(c, icGift, 26, new OnClickListener() { @Override public void onClick(View v) { giftShow(idx); } }, tvGift));
 
             final View.OnClickListener prof = new View.OnClickListener() { @Override public void onClick(View v) { act("profile", idx); } };
@@ -1208,11 +1216,15 @@ public class NativeShortsView extends FrameLayout {
 
         private android.widget.PopupWindow menuPop;
 
-        private View menuRow(Context c, String label, String state, boolean on, final Runnable go) {
+        private View menuRow(Context c, String label, String path, String state, boolean on, final Runnable go) {
             LinearLayout r = new LinearLayout(c);
             r.setOrientation(LinearLayout.HORIZONTAL);
             r.setGravity(Gravity.CENTER_VERTICAL);
             r.setPadding(dp(c, 16), dp(c, 13), dp(c, 16), dp(c, 13));
+            Ico ic = new Ico(c, path);
+            LinearLayout.LayoutParams ilp = new LinearLayout.LayoutParams(dp(c, 22), dp(c, 22));
+            ilp.rightMargin = dp(c, 14);
+            r.addView(ic, ilp);
             TextView a = new TextView(c);
             a.setText(label);
             a.setTextColor(Color.WHITE);
@@ -1246,15 +1258,21 @@ public class NativeShortsView extends FrameLayout {
                 bg.setCornerRadius(dp(c, 16));
                 card.setBackground(bg);
                 card.setPadding(dp(c, 4), dp(c, 6), dp(c, 4), dp(c, 6));
-                card.addView(menuRow(c, "Auto-scroll", auto ? "On" : "Off", auto, new Runnable() { @Override public void run() { act("auto", idx); } }));
-                if (!overlay || full) card.addView(menuRow(c, full ? "Exit full screen" : "Full screen", "", false, new Runnable() { @Override public void run() { act("full", idx); } }));
+                card.addView(menuRow(c, "Auto-scroll", auto ? P_AUTO_ON : P_AUTO_OFF, auto ? "On" : "Off", auto, new Runnable() { @Override public void run() { act("auto", idx); } }));
+                if (!overlay || full) card.addView(menuRow(c, full ? "Exit full screen" : "Full screen", full ? P_FULL_OUT : P_FULL_IN, "", false, new Runnable() { @Override public void run() { act("full", idx); } }));
                 final android.widget.PopupWindow pw = new android.widget.PopupWindow(card, dp(c, 230), -2, true);
                 pw.setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(0x00000000));
                 pw.setOutsideTouchable(true);
                 pw.setElevation(dp(c, 10));
                 menuPop = pw;
                 if (center) pw.showAtLocation(this, Gravity.CENTER, 0, 0);
-                else pw.showAtLocation(this, Gravity.BOTTOM | Gravity.END, dp(c, 72), dp(c, 90));
+                else {
+                    int[] me = new int[2], ip = new int[2];
+                    getLocationOnScreen(me);
+                    icMenu.getLocationOnScreen(ip);
+                    int up = (me[1] + getHeight()) - ip[1] + dp(c, 8);
+                    pw.showAtLocation(this, Gravity.BOTTOM | Gravity.END, dp(c, 72), up);
+                }
             } catch (Throwable t) { }
         }
 
