@@ -579,7 +579,7 @@ public class CastHelper {
 
     private void askBatteryForCast() {
         try {
-            new android.app.AlertDialog.Builder(act, android.R.style.Theme_DeviceDefault_Dialog_Alert)
+            final android.app.AlertDialog castDlgBlack = new android.app.AlertDialog.Builder(act, android.R.style.Theme_DeviceDefault_Dialog_Alert)
                 .setTitle("Allow background access")
                 .setMessage("To keep your stream playing on the TV while your screen is off, MyPicha+ needs background access. Allow it, then tap Cast again.")
                 .setPositiveButton("Allow", (d, w) -> {
@@ -592,7 +592,21 @@ public class CastHelper {
                     }
                 })
                 .setNegativeButton("Cancel", null)
-                .show();
+                .create();
+            castDlgBlack.show();
+            try {
+                GradientDrawable dg = new GradientDrawable();
+                dg.setColor(0xFF000000);
+                dg.setCornerRadius(dp(22));
+                castDlgBlack.getWindow().setBackgroundDrawable(dg);
+                TextView dm = (TextView) castDlgBlack.findViewById(android.R.id.message);
+                if (dm != null) dm.setTextColor(0xFFCCCCCC);
+                int tid = act.getResources().getIdentifier("alertTitle", "id", "android");
+                TextView dt = tid != 0 ? (TextView) castDlgBlack.findViewById(tid) : null;
+                if (dt != null) dt.setTextColor(0xFFFFFFFF);
+                castDlgBlack.getButton(android.app.AlertDialog.BUTTON_POSITIVE).setTextColor(GOLD);
+                castDlgBlack.getButton(android.app.AlertDialog.BUTTON_NEGATIVE).setTextColor(0xFF6A6F7A);
+            } catch (Throwable t3) { }
         } catch (Throwable t) { }
     }
 
@@ -1250,6 +1264,28 @@ public class CastHelper {
     }
 
     private void pushMedia(String control, String url, String title) throws Exception {
+        for (int attempt = 0; attempt < 2; attempt++) {
+            pushMediaOnce(control, url, title);
+            if (verifyStarted(control) != 0) return;
+            if (attempt == 0) toast("TV didn't load it, retrying\u2026");
+        }
+        throw new Exception("TV rejected the stream");
+    }
+
+    // 1 = playing, 0 = TV gave up, -1 = unclear (treated as ok)
+    private int verifyStarted(String control) {
+        for (int i = 0; i < 15; i++) {
+            try { Thread.sleep(1000); } catch (InterruptedException e) { return -1; }
+            try {
+                String ti = soap(control, "GetTransportInfo", "<InstanceID>0</InstanceID>");
+                if (ti.contains("<CurrentTransportState>PLAYING<") || ti.contains("<CurrentTransportState>PAUSED_PLAYBACK<")) return 1;
+                if (i >= 4 && (ti.contains("<CurrentTransportState>STOPPED<") || ti.contains("<CurrentTransportState>NO_MEDIA_PRESENT<"))) return 0;
+            } catch (Exception ig) { }
+        }
+        return -1;
+    }
+
+    private void pushMediaOnce(String control, String url, String title) throws Exception {
         String mime = url.toLowerCase().contains(".m3u8") ? "application/vnd.apple.mpegurl" : "video/mp4";
         String didl = "<DIDL-Lite xmlns=\"urn:schemas-upnp-org:metadata-1-0/DIDL-Lite/\" "
             + "xmlns:dc=\"http://purl.org/dc/elements/1.1/\" "
