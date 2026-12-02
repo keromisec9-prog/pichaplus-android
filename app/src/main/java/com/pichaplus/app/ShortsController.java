@@ -51,6 +51,10 @@ public class ShortsController {
         act.runOnUiThread(() -> { try { if (view != null) view.applyState(new JSONObject(json)); } catch (Throwable t) { } });
     }
 
+    @JavascriptInterface public void cmt(final String key, final String token, final String api, final String emo) {
+        act.runOnUiThread(() -> { try { if (view != null) view.commentsShow(act, key, token, api, emo); } catch (Throwable t) { } });
+    }
+
     @JavascriptInterface public boolean giftIsOpen() { NativeShortsView v = view; return v != null && v.giftOpen; }
 
     @JavascriptInterface public void giftClose() {

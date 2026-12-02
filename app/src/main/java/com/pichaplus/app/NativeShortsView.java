@@ -89,6 +89,10 @@ public class NativeShortsView extends FrameLayout {
     static int dp(Context c, float v) { return Math.round(v * c.getResources().getDisplayMetrics().density); }
     private void act(String a, int i) { host.js("window._mpfNatAct&&window._mpfNatAct('" + a + "'," + i + ")"); }
 
+    void commentsShow(android.content.Context c, String key, String token, String api, String emo) {
+        try { new CommentsSheet(c, host).show(key, token, api, new org.json.JSONArray(emo)); } catch (Throwable t) { }
+    }
+
     public NativeShortsView(Context c, Host host) {
         super(c);
         this.host = host;
