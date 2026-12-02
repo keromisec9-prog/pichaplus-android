@@ -90,7 +90,7 @@ public class NativeShortsView extends FrameLayout {
     private void act(String a, int i) { host.js("window._mpfNatAct&&window._mpfNatAct('" + a + "'," + i + ")"); }
 
     void commentsShow(android.content.Context c, String key, String token, String api, String emo) {
-        try { new CommentsSheet(c, host).show(key, token, api, new org.json.JSONArray(emo)); } catch (Throwable t) { }
+        try { CmtLog.sample(this); new CommentsSheet(c, host).show(key, token, api, new org.json.JSONArray(emo)); } catch (Throwable t) { }
     }
 
     public NativeShortsView(Context c, Host host) {
@@ -367,6 +367,7 @@ public class NativeShortsView extends FrameLayout {
     }
 
     void applyState(JSONObject s) {
+        CmtLog.i("STATE from web " + s);
         boolean v = s.optInt("v") == 1;
         if (v) {
             float d = getResources().getDisplayMetrics().density;
@@ -431,6 +432,7 @@ public class NativeShortsView extends FrameLayout {
     private void setShown(boolean v) {
         if (v == shown && (getVisibility() == VISIBLE) == v) return;
         shown = v;
+        CmtLog.i("setShown(" + v + ")");
         setVisibility(v ? VISIBLE : GONE);
         if (v) {
             SP sp = players.get(cur);
