@@ -8,4 +8,8 @@
     <style name="Theme.PichaPlus.Splash" parent="Theme.PichaPlus">
         <item name="android:windowBackground">@drawable/splash_background</item>
     </style>
+    <style name="CommentsSheetAnim">
+        <item name="android:windowEnterAnimation">@anim/cmt_slide_in</item>
+        <item name="android:windowExitAnimation">@anim/cmt_slide_out</item>
+    </style>
 </resources>

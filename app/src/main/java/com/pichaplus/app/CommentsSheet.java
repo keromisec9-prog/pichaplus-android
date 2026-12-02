@@ -52,7 +52,6 @@ final class CommentsSheet {
     private static final HashMap<String, Bitmap> AV = new HashMap<>();
 
     private interface CB { void done(JSONObject j); }
-    static volatile boolean cmtOpen;
 
     private final Context ctx;
     private final NativeShortsView.Host host;
@@ -238,7 +237,6 @@ final class CommentsSheet {
         key = k; token = t == null ? "" : t; api = a; emo = e;
         build();
         alive = true;
-        cmtOpen = true;
         loading = true;
         render();
         dlg.show();
@@ -383,11 +381,13 @@ final class CommentsSheet {
 
         dlg.setContentView(rootF);
         dlg.setCanceledOnTouchOutside(true);
-        dlg.setOnDismissListener(d -> { alive = false; cmtOpen = false; hideKb(); });
+        dlg.setOnKeyListener((d, k, e) -> { if (k == android.view.KeyEvent.KEYCODE_BACK) { if (e.getAction() == android.view.KeyEvent.ACTION_UP) dlg.dismiss(); return true; } return false; });
+        dlg.setOnDismissListener(d -> { alive = false; hideKb(); });
         Window w = dlg.getWindow();
         if (w != null) {
             w.setBackgroundDrawable(new ColorDrawable(0));
             w.setGravity(Gravity.BOTTOM);
+            w.setWindowAnimations(R.style.CommentsSheetAnim);
             w.setLayout(ViewGroup.LayoutParams.MATCH_PARENT, Math.round(c.getResources().getDisplayMetrics().heightPixels * 0.72f));
             w.addFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND);
             w.setDimAmount(0.5f);
