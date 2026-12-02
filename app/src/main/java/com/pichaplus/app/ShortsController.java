@@ -30,7 +30,6 @@ public class ShortsController {
                     });
                     ((FrameLayout) web.getParent()).addView(view, new FrameLayout.LayoutParams(1, 1));
                 }
-                CmtLog.openWatch(act, view);
                 view.open(new JSONObject(json));
             } catch (Throwable t) { fail(); }
         });
@@ -53,7 +52,7 @@ public class ShortsController {
     }
 
     @JavascriptInterface public void cmt(final String key, final String token, final String api, final String emo) {
-        act.runOnUiThread(() -> { try { if (view != null) CmtLog.start(); CmtLog.i("web called cmt()"); view.commentsShow(act, key, token, api, emo); } catch (Throwable t) { } });
+        act.runOnUiThread(() -> { try { if (view != null) view.commentsShow(act, key, token, api, emo); } catch (Throwable t) { } });
     }
 
     @JavascriptInterface public boolean giftIsOpen() { NativeShortsView v = view; return v != null && v.giftOpen; }

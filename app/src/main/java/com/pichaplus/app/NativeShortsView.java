@@ -90,7 +90,7 @@ public class NativeShortsView extends FrameLayout {
     private void act(String a, int i) { host.js("window._mpfNatAct&&window._mpfNatAct('" + a + "'," + i + ")"); }
 
     void commentsShow(android.content.Context c, String key, String token, String api, String emo) {
-        try { CmtLog.sample(this); new CommentsSheet(c, host).show(key, token, api, new org.json.JSONArray(emo)); } catch (Throwable t) { }
+        try { new CommentsSheet(c, host).show(key, token, api, new org.json.JSONArray(emo)); } catch (Throwable t) { }
     }
 
     public NativeShortsView(Context c, Host host) {
@@ -282,7 +282,6 @@ public class NativeShortsView extends FrameLayout {
 
     // ---------------- public API (UI thread) ----------------
     void open(JSONObject cfg) {
-        CmtLog.i("native open() start");
         releaseAll();
         overlay = cfg.optBoolean("overlay");
         auto = cfg.optBoolean("auto", true);
@@ -332,7 +331,6 @@ public class NativeShortsView extends FrameLayout {
         int psz = prevIds.size(), nsz = items.size();
         boolean pre = nsz >= psz;
         for (int q = 0; pre && q < psz; q++) if (!items.get(q).id.equals(prevIds.get(q))) pre = false;
-        CmtLog.i("setItems " + (pre ? (nsz == psz ? "same" : "append") : "RESET") + " " + psz + "->" + nsz);
         boolean headOk = psz > 0 && cur >= 0 && cur < Math.min(psz, nsz);
         for (int q = 0; headOk && q <= cur; q++) if (!items.get(q).id.equals(prevIds.get(q))) headOk = false;
         if (psz == 0) pager.getAdapter().notifyDataSetChanged();
@@ -340,7 +338,6 @@ public class NativeShortsView extends FrameLayout {
             pager.getAdapter().notifyItemRangeChanged(0, psz, Boolean.TRUE);
             if (nsz > psz) pager.getAdapter().notifyItemRangeInserted(psz, nsz - psz);
         } else if (headOk) {
-            CmtLog.i("setItems tail-only update, keeping cur=" + cur);
             pager.getAdapter().notifyItemRangeChanged(0, cur + 1, Boolean.TRUE);
             int tp = psz - cur - 1, tn = nsz - cur - 1, common = Math.min(tp, tn);
             if (common > 0) pager.getAdapter().notifyItemRangeChanged(cur + 1, common);
@@ -387,7 +384,6 @@ public class NativeShortsView extends FrameLayout {
     }
 
     void applyState(JSONObject s) {
-        CmtLog.i("STATE from web " + s);
         boolean v = s.optInt("v") == 1;
         if (v) {
             float d = getResources().getDisplayMetrics().density;
@@ -452,7 +448,6 @@ public class NativeShortsView extends FrameLayout {
     private void setShown(boolean v) {
         if (v == shown && (getVisibility() == VISIBLE) == v) return;
         shown = v;
-        CmtLog.i("setShown(" + v + ")");
         setVisibility(v ? VISIBLE : GONE);
         if (v) {
             SP sp = players.get(cur);
@@ -764,7 +759,6 @@ public class NativeShortsView extends FrameLayout {
         }
 
         @Override public void onRenderedFirstFrame() {
-            CmtLog.i("FIRST FRAME rendered");
             if (tReady != 0) dbg("#" + idx + " frame +" + (SystemClock.elapsedRealtime() - tReady) + "ms");
         }
 
@@ -863,7 +857,6 @@ public class NativeShortsView extends FrameLayout {
             addView(tv, new LayoutParams(1, 1));
         }
         void setVideo(int w, int h2) {
-            CmtLog.i("setVideo " + w + "x" + h2);
             if (w <= 0 || h2 <= 0) return;
             vw = w;
             vh = h2;

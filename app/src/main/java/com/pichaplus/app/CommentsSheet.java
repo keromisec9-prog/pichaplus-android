@@ -239,10 +239,7 @@ final class CommentsSheet {
         alive = true;
         loading = true;
         render();
-        CmtLog.i("show() enter");
         dlg.show();
-        CmtLog.i("dlg.show() returned");
-        try { final android.view.View dv = dlg.getWindow().getDecorView(); dv.getViewTreeObserver().addOnDrawListener(new android.view.ViewTreeObserver.OnDrawListener() { int dk = 0; @Override public void onDraw() { if (dk++ < 3) CmtLog.i("dialog draw #" + dk + " h=" + dv.getHeight() + " ty=" + dv.getTranslationY() + " alpha=" + dv.getAlpha()); } }); } catch (Throwable ex) { }
         load(false);
     }
 
@@ -385,7 +382,7 @@ final class CommentsSheet {
         dlg.setContentView(rootF);
         dlg.setCanceledOnTouchOutside(true);
         dlg.setOnKeyListener((d, k, e) -> { if (k == android.view.KeyEvent.KEYCODE_BACK) { if (e.getAction() == android.view.KeyEvent.ACTION_UP) dlg.dismiss(); return true; } return false; });
-        dlg.setOnDismissListener(d -> { alive = false; CmtLog.i("dialog dismissed"); CmtLog.finish(c); hideKb(); });
+        dlg.setOnDismissListener(d -> { alive = false; hideKb(); });
         Window w = dlg.getWindow();
         if (w != null) {
             w.setBackgroundDrawable(new ColorDrawable(0));
