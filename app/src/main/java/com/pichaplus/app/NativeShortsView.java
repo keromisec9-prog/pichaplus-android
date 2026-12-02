@@ -333,11 +333,20 @@ public class NativeShortsView extends FrameLayout {
         boolean pre = nsz >= psz;
         for (int q = 0; pre && q < psz; q++) if (!items.get(q).id.equals(prevIds.get(q))) pre = false;
         CmtLog.i("setItems " + (pre ? (nsz == psz ? "same" : "append") : "RESET") + " " + psz + "->" + nsz);
-        if (psz == 0 || !pre) pager.getAdapter().notifyDataSetChanged();
-        else {
+        boolean headOk = psz > 0 && cur >= 0 && cur < Math.min(psz, nsz);
+        for (int q = 0; headOk && q <= cur; q++) if (!items.get(q).id.equals(prevIds.get(q))) headOk = false;
+        if (psz == 0) pager.getAdapter().notifyDataSetChanged();
+        else if (pre) {
             pager.getAdapter().notifyItemRangeChanged(0, psz, Boolean.TRUE);
             if (nsz > psz) pager.getAdapter().notifyItemRangeInserted(psz, nsz - psz);
-        }
+        } else if (headOk) {
+            CmtLog.i("setItems tail-only update, keeping cur=" + cur);
+            pager.getAdapter().notifyItemRangeChanged(0, cur + 1, Boolean.TRUE);
+            int tp = psz - cur - 1, tn = nsz - cur - 1, common = Math.min(tp, tn);
+            if (common > 0) pager.getAdapter().notifyItemRangeChanged(cur + 1, common);
+            if (tn > tp) pager.getAdapter().notifyItemRangeInserted(cur + 1 + tp, tn - tp);
+            else if (tp > tn) pager.getAdapter().notifyItemRangeRemoved(cur + 1 + tn, tp - tn);
+        } else pager.getAdapter().notifyDataSetChanged();
         trimAndEnsure();
     }
 
