@@ -304,6 +304,8 @@ public class NativeShortsView extends FrameLayout {
 
     void setItems(JSONArray a) {
         try { StringBuilder sb = new StringBuilder(); for (int q = 0; a != null && q < Math.min(4, a.length()); q++) sb.append(a.optJSONObject(q).optString("id")).append(","); ShortsLog.d(-1, "setItems n=" + (a == null ? 0 : a.length()) + " first=" + sb); } catch (Throwable t) { }
+        final java.util.ArrayList<String> prevIds = new java.util.ArrayList<>();
+        for (Item it0 : items) prevIds.add(it0.id);
         Map<String, Item> old = new HashMap<>();
         for (Item it : items) old.put(it.id, it);
         items.clear();
@@ -327,7 +329,15 @@ public class NativeShortsView extends FrameLayout {
                 items.add(it);
             }
         }
-        pager.getAdapter().notifyDataSetChanged();
+        int psz = prevIds.size(), nsz = items.size();
+        boolean pre = nsz >= psz;
+        for (int q = 0; pre && q < psz; q++) if (!items.get(q).id.equals(prevIds.get(q))) pre = false;
+        CmtLog.i("setItems " + (pre ? (nsz == psz ? "same" : "append") : "RESET") + " " + psz + "->" + nsz);
+        if (psz == 0 || !pre) pager.getAdapter().notifyDataSetChanged();
+        else {
+            pager.getAdapter().notifyItemRangeChanged(0, psz, Boolean.TRUE);
+            if (nsz > psz) pager.getAdapter().notifyItemRangeInserted(psz, nsz - psz);
+        }
         trimAndEnsure();
     }
 
