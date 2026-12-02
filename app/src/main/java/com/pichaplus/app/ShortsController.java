@@ -55,6 +55,7 @@ public class ShortsController {
         act.runOnUiThread(() -> { try { if (view != null) view.commentsShow(act, key, token, api, emo); } catch (Throwable t) { } });
     }
 
+    @JavascriptInterface public boolean cmtIsOpen() { return CommentsSheet.cmtOpen; }
     @JavascriptInterface public boolean giftIsOpen() { NativeShortsView v = view; return v != null && v.giftOpen; }
 
     @JavascriptInterface public void giftClose() {
