@@ -28,9 +28,11 @@ final class CmtLog {
         android.util.Log.d("CmtLog", m);
     }
 
-    static void sample(final View v) {
+    static void sample(final View v) { sample(v, 1500); }
+
+    static void sample(final View v, final long ms) {
         final String[] last = {""};
-        final long end = SystemClock.elapsedRealtime() + 1500;
+        final long end = SystemClock.elapsedRealtime() + ms;
         H.post(new Runnable() {
             @Override public void run() {
                 if (!active) return;
@@ -44,6 +46,13 @@ final class CmtLog {
                 if (SystemClock.elapsedRealtime() < end) H.postDelayed(this, 40);
             }
         });
+    }
+
+    static void openWatch(final Context c, final View v) {
+        start();
+        i("web called PichaShorts.open()");
+        sample(v, 3500);
+        H.postDelayed(new Runnable() { @Override public void run() { finish(c); } }, 2400);
     }
 
     static void finish(final Context c) {

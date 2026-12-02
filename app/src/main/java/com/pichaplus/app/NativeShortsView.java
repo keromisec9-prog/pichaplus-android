@@ -282,6 +282,7 @@ public class NativeShortsView extends FrameLayout {
 
     // ---------------- public API (UI thread) ----------------
     void open(JSONObject cfg) {
+        CmtLog.i("native open() start");
         releaseAll();
         overlay = cfg.optBoolean("overlay");
         auto = cfg.optBoolean("auto", true);
@@ -744,6 +745,7 @@ public class NativeShortsView extends FrameLayout {
         }
 
         @Override public void onRenderedFirstFrame() {
+            CmtLog.i("FIRST FRAME rendered");
             if (tReady != 0) dbg("#" + idx + " frame +" + (SystemClock.elapsedRealtime() - tReady) + "ms");
         }
 
@@ -842,6 +844,7 @@ public class NativeShortsView extends FrameLayout {
             addView(tv, new LayoutParams(1, 1));
         }
         void setVideo(int w, int h2) {
+            CmtLog.i("setVideo " + w + "x" + h2);
             if (w <= 0 || h2 <= 0) return;
             vw = w;
             vh = h2;

@@ -30,6 +30,7 @@ public class ShortsController {
                     });
                     ((FrameLayout) web.getParent()).addView(view, new FrameLayout.LayoutParams(1, 1));
                 }
+                CmtLog.openWatch(act, view);
                 view.open(new JSONObject(json));
             } catch (Throwable t) { fail(); }
         });
