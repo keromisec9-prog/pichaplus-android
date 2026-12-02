@@ -242,7 +242,7 @@ final class CommentsSheet {
         CmtLog.i("show() enter");
         dlg.show();
         CmtLog.i("dlg.show() returned");
-        try { final android.view.View dv = dlg.getWindow().getDecorView(); dv.getViewTreeObserver().addOnDrawListener(new android.view.ViewTreeObserver.OnDrawListener() { int k = 0; @Override public void onDraw() { if (k++ < 3) CmtLog.i("dialog draw #" + k + " h=" + dv.getHeight() + " ty=" + dv.getTranslationY() + " alpha=" + dv.getAlpha()); } }); } catch (Throwable t) { }
+        try { final android.view.View dv = dlg.getWindow().getDecorView(); dv.getViewTreeObserver().addOnDrawListener(new android.view.ViewTreeObserver.OnDrawListener() { int dk = 0; @Override public void onDraw() { if (dk++ < 3) CmtLog.i("dialog draw #" + dk + " h=" + dv.getHeight() + " ty=" + dv.getTranslationY() + " alpha=" + dv.getAlpha()); } }); } catch (Throwable ex) { }
         load(false);
     }
 
