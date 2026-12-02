@@ -391,7 +391,7 @@ final class CommentsSheet {
             w.setLayout(ViewGroup.LayoutParams.MATCH_PARENT, Math.round(c.getResources().getDisplayMetrics().heightPixels * 0.72f));
             w.addFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND);
             w.setDimAmount(0.5f);
-            w.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE | WindowManager.LayoutParams.SOFT_INPUT_STATE_HIDDEN);
+            w.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_NOTHING | WindowManager.LayoutParams.SOFT_INPUT_STATE_HIDDEN);
             try { if (c instanceof Activity) w.getDecorView().setSystemUiVisibility(((Activity) c).getWindow().getDecorView().getSystemUiVisibility()); } catch (Throwable t) { }
         }
     }
