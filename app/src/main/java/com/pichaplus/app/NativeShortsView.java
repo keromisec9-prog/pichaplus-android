@@ -422,7 +422,175 @@ public class NativeShortsView extends FrameLayout {
     @Override public boolean dispatchTouchEvent(MotionEvent ev) {
         if (modal && ev.getActionMasked() == MotionEvent.ACTION_DOWN) return false;
         if (clipR != null && ev.getActionMasked() == MotionEvent.ACTION_DOWN && !clipR.contains(Math.round(ev.getX()), Math.round(ev.getY()))) return false;
+        if (ppSwHandle(ev)) return true;
         return super.dispatchTouchEvent(ev);
+    }
+
+    // ---------------- swipe right on the video: back to the Feed tab ----------------
+    private int ppSwMode = 2; // 0 = waiting to see where the finger goes, 1 = dragging, 2 = not ours, 3 = settling
+    private float ppSwX, ppSwY, ppSwLx, ppSwDx, ppSwV;
+    private long ppSwLt;
+    private int ppSwSkin = 0xFF0A0A0A;
+    private View ppSwSkel;
+    private ViewGroup ppSwHost;
+
+    void setSkin(int argb) { ppSwSkin = argb; }
+
+    static final class PpSwSkel extends View {
+        private final android.graphics.Paint bg = new android.graphics.Paint();
+        private final android.graphics.Paint bar = new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
+        private final android.graphics.RectF rf = new android.graphics.RectF();
+        PpSwSkel(Context c, int bgColor) {
+            super(c);
+            bg.setColor(bgColor);
+            bar.setColor(0x33808080);
+        }
+        private void rr(android.graphics.Canvas cv, float l, float t, float r, float b, float rad) {
+            rf.set(l, t, r, b);
+            cv.drawRoundRect(rf, rad, rad, bar);
+        }
+        @Override protected void onDraw(android.graphics.Canvas cv) {
+            float w = getWidth(), h = getHeight(), d = getResources().getDisplayMetrics().density;
+            cv.drawRect(0, 0, w, h, bg);
+            float x = 12 * d, y = 10 * d;
+            float[] cw = {54, 86, 72, 90};
+            for (float k : cw) { rr(cv, x, y, x + k * d, y + 34 * d, 10 * d); x += (k + 8) * d; }
+            y = 54 * d;
+            float imgW = w - 24 * d, imgH = imgW * 9f / 16f;
+            while (y < h) {
+                rr(cv, 12 * d, y, 12 * d + imgW, y + imgH, 12 * d);
+                float y2 = y + imgH + 10 * d;
+                cv.drawCircle(31 * d, y2 + 19 * d, 19 * d, bar);
+                float tx = 62 * d, avail = w - tx - 12 * d;
+                rr(cv, tx, y2, tx + avail * 0.75f, y2 + 15 * d, 6 * d);
+                rr(cv, tx, y2 + 23 * d, tx + avail * 0.45f, y2 + 35 * d, 6 * d);
+                y = y2 + 38 * d + 18 * d;
+            }
+        }
+    }
+
+    private final Runnable ppSwFailsafe = new Runnable() {
+        @Override public void run() {
+            if (getParent() == null) return;
+            final float W = getWidth();
+            final View sk = ppSwSkel;
+            if (sk != null) sk.animate().translationX(-W).setDuration(190).start();
+            animate().translationX(0f).setDuration(190).withEndAction(new Runnable() {
+                @Override public void run() { ppSwDropSkel(); ppSwMode = 2; }
+            }).start();
+        }
+    };
+
+    private boolean ppSwHandle(MotionEvent ev) {
+        int a = ev.getActionMasked();
+        if (ppSwMode == 3) return true;
+        if (a == MotionEvent.ACTION_DOWN) {
+            ppSwMode = 2;
+            if (overlay || modal || giftOpen || CommentsSheet.cmtOpen) return false;
+            if (!(getLayoutParams() instanceof FrameLayout.LayoutParams) || !(getParent() instanceof ViewGroup) || getWidth() <= 0) return false;
+            if (ev.getRawX() < dp(getContext(), 28)) return false;
+            if (ev.getY() > getHeight() - dp(getContext(), 90)) return false;
+            ppSwMode = 0;
+            ppSwX = ev.getRawX(); ppSwY = ev.getRawY(); ppSwLx = ppSwX; ppSwLt = ev.getEventTime(); ppSwV = 0f; ppSwDx = 0f;
+            return false;
+        }
+        if (ppSwMode == 2) return false;
+        if (ppSwMode == 0) {
+            if (a == MotionEvent.ACTION_POINTER_DOWN) { ppSwMode = 2; return false; }
+            if (a == MotionEvent.ACTION_UP || a == MotionEvent.ACTION_CANCEL) { ppSwMode = 2; return false; }
+            if (a != MotionEvent.ACTION_MOVE) return false;
+            float dx0 = ev.getRawX() - ppSwX, dy0 = ev.getRawY() - ppSwY, thr = dp(getContext(), 8);
+            if (Math.abs(dx0) < thr && Math.abs(dy0) < thr) return false;
+            if (dx0 > 0 && dx0 > Math.abs(dy0) * 1.2f) { ppSwBegin(ev); } else { ppSwMode = 2; return false; }
+        }
+        if (a == MotionEvent.ACTION_MOVE) {
+            float dx = Math.max(0f, ev.getRawX() - ppSwX);
+            long t = ev.getEventTime();
+            if (t > ppSwLt) ppSwV = (ev.getRawX() - ppSwLx) / (t - ppSwLt);
+            ppSwLx = ev.getRawX(); ppSwLt = t; ppSwDx = dx;
+            setTranslationX(dx);
+            if (ppSwSkel != null) ppSwSkel.setTranslationX(dx - getWidth());
+            return true;
+        }
+        if (a == MotionEvent.ACTION_UP || a == MotionEvent.ACTION_CANCEL) {
+            ppSwRelease(ev, a == MotionEvent.ACTION_UP);
+            return true;
+        }
+        return true;
+    }
+
+    private void ppSwBegin(MotionEvent ev) {
+        ppSwMode = 1;
+        MotionEvent cx = MotionEvent.obtain(ev);
+        cx.setAction(MotionEvent.ACTION_CANCEL);
+        super.dispatchTouchEvent(cx);
+        cx.recycle();
+        try { getParent().requestDisallowInterceptTouchEvent(true); } catch (Throwable t) { }
+        ppSwDropSkel();
+        ViewGroup p = (ViewGroup) getParent();
+        FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams((FrameLayout.LayoutParams) getLayoutParams());
+        ppSwSkel = new PpSwSkel(getContext(), ppSwSkin);
+        ppSwHost = p;
+        p.addView(ppSwSkel, Math.max(0, p.indexOfChild(this)), lp);
+        ppSwSkel.setTranslationX(-getWidth());
+    }
+
+    private void ppSwRelease(MotionEvent ev, boolean up) {
+        float W = getWidth(), d = getResources().getDisplayMetrics().density;
+        float dx = ppSwDx;
+        float vel = (ev.getEventTime() - ppSwLt > 80) ? 0f : ppSwV;
+        boolean commit = up && (W > 0 && (dx / W >= 0.14f || vel >= 0.22f * d));
+        ppSwMode = 3;
+        long dur = 190;
+        if (commit) {
+            float remain = Math.max(40f * d, W - dx);
+            float v = Math.max(0f, vel);
+            if (v > 0.05f * d) dur = Math.round(Math.min(190f, Math.max(170f, 2f * remain / v)));
+        }
+        ppSwAnimate(commit, dur);
+    }
+
+    private void ppSwAnimate(final boolean commit, long dur) {
+        final float W = getWidth();
+        final View sk = ppSwSkel;
+        android.view.animation.Interpolator ip = new android.view.animation.DecelerateInterpolator(commit ? 1.4f : 1.8f);
+        if (sk != null) sk.animate().translationX(commit ? 0f : -W).setDuration(dur).setInterpolator(ip).start();
+        animate().translationX(commit ? W : 0f).setDuration(dur).setInterpolator(ip).withEndAction(new Runnable() {
+            @Override public void run() {
+                if (commit) {
+                    host.js("window._mpfNatSwipe&&window._mpfNatSwipe('feed')");
+                    main.postDelayed(ppSwFailsafe, 1500);
+                } else {
+                    ppSwDropSkel();
+                    ppSwMode = 2;
+                }
+            }
+        }).start();
+    }
+
+    private void ppSwDropSkel() {
+        View sk = ppSwSkel;
+        ViewGroup h = ppSwHost;
+        ppSwSkel = null;
+        ppSwHost = null;
+        if (sk != null && h != null) {
+            try { sk.animate().cancel(); h.removeView(sk); } catch (Throwable t) { }
+        }
+    }
+
+    private void ppSwOnClose() {
+        try { animate().cancel(); } catch (Throwable t) { }
+        final View sk = ppSwSkel;
+        final ViewGroup h = ppSwHost;
+        ppSwSkel = null;
+        ppSwHost = null;
+        ppSwMode = 2;
+        if (sk != null && h != null) {
+            try { sk.animate().cancel(); sk.setTranslationX(0f); } catch (Throwable t) { }
+            main.postDelayed(new Runnable() {
+                @Override public void run() { try { h.removeView(sk); } catch (Throwable t) { } }
+            }, 260);
+        }
     }
 
     void hostPause() {
@@ -440,6 +608,7 @@ public class NativeShortsView extends FrameLayout {
         setShown(false);
         releaseAll();
         main.removeCallbacksAndMessages(null);
+        ppSwOnClose();
         items.clear();
         urlById.clear();
     }

@@ -29,6 +29,7 @@ public class ShortsController {
                         @Override public void js(String c) { ShortsController.this.js(c); }
                     });
                     ((FrameLayout) web.getParent()).addView(view, new FrameLayout.LayoutParams(1, 1));
+                    view.setSkin(skinColor);
                 }
                 view.open(new JSONObject(json));
             } catch (Throwable t) { fail(); }
@@ -53,6 +54,12 @@ public class ShortsController {
 
     @JavascriptInterface public void cmt(final String key, final String token, final String api, final String emo) {
         act.runOnUiThread(() -> { try { if (view != null) view.commentsShow(act, key, token, api, emo); } catch (Throwable t) { } });
+    }
+
+    private volatile int skinColor = 0xFF0A0A0A;
+    @JavascriptInterface public void skin(final int argb) {
+        skinColor = argb;
+        act.runOnUiThread(() -> { try { if (view != null) view.setSkin(argb); } catch (Throwable t) { } });
     }
 
     @JavascriptInterface public boolean cmtIsOpen() { return CommentsSheet.cmtOpen; }
