@@ -743,7 +743,7 @@ public class MainActivity extends AppCompatActivity {
     static class PPWebView extends WebView {
         PPWebView(android.content.Context c) { super(c); swInit(); }
         private volatile int swVerdict, swSkL, swSkR;
-        private volatile float swTop, swH;
+        private volatile float swTop, swH, swTopR, swHR;
         private volatile String swFn = "_ppNatFeedGo";
         private int swMode = 2, swDir = -1, swKind = 1;
         private float swX0, swY0, swLx, swDx, swV;
@@ -759,10 +759,15 @@ public class MainActivity extends AppCompatActivity {
         private void swInit() {
             addJavascriptInterface(new Object() {
                 @android.webkit.JavascriptInterface public void touch(boolean ok, float top, float h) {
-                    swTop = top; swH = h; swSkL = 1; swSkR = 0; swFn = "_ppNatFeedGo"; swVerdict = ok ? 2 : 1;
+                    swTop = top; swH = h; swTopR = top; swHR = h; swSkL = 1; swSkR = 0; swFn = "_ppNatFeedGo"; swVerdict = ok ? 2 : 1;
                 }
                 @android.webkit.JavascriptInterface public void touch2(boolean ok, float top, float h, int skL, int skR, String fn) {
-                    swTop = top; swH = h; swSkL = skL; swSkR = skR;
+                    swTop = top; swH = h; swTopR = top; swHR = h; swSkL = skL; swSkR = skR;
+                    swFn = (fn != null && fn.matches("[A-Za-z_][A-Za-z0-9_]*")) ? fn : "_ppNatFeedGo";
+                    swVerdict = ok ? 2 : 1;
+                }
+                @android.webkit.JavascriptInterface public void touch3(boolean ok, float topL, float hL, float topR, float hR, int skL, int skR, String fn) {
+                    swTop = topL; swH = hL; swTopR = topR; swHR = hR; swSkL = skL; swSkR = skR;
                     swFn = (fn != null && fn.matches("[A-Za-z_][A-Za-z0-9_]*")) ? fn : "_ppNatFeedGo";
                     swVerdict = ok ? 2 : 1;
                 }
@@ -852,8 +857,8 @@ public class MainActivity extends AppCompatActivity {
             try { getParent().requestDisallowInterceptTouchEvent(true); } catch (Throwable t) { }
             float d = getResources().getDisplayMetrics().density;
             swHost = (android.view.ViewGroup) getParent();
-            swTopPx = Math.round(swTop * d);
-            swHhPx = Math.max(Math.round(swH * d), Math.round(200 * d));
+            swTopPx = Math.round((swDir < 0 ? swTop : swTopR) * d);
+            swHhPx = Math.max(Math.round((swDir < 0 ? swH : swHR) * d), Math.round(200 * d));
             swX0 = ev.getRawX(); swLx = swX0; swLt = ev.getEventTime(); swV = 0f; swDx = 0f;
             final int gen = ++swGen;
             postDelayed(swWatch, 800);
