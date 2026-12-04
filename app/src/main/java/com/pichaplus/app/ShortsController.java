@@ -65,6 +65,10 @@ public class ShortsController {
     @JavascriptInterface public boolean cmtIsOpen() { return CommentsSheet.cmtOpen; }
     @JavascriptInterface public boolean giftIsOpen() { NativeShortsView v = view; return v != null && v.giftOpen; }
 
+    @JavascriptInterface public void profReady() {
+        act.runOnUiThread(() -> { try { if (view != null) view.ppSwProfReady(); } catch (Throwable t) { } });
+    }
+
     @JavascriptInterface public void giftClose() {
         act.runOnUiThread(() -> { try { if (view != null) view.giftClose(false); } catch (Throwable t) { } });
     }

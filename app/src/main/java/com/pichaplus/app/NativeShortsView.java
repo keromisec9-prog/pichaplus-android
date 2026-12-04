@@ -482,19 +482,33 @@ public class NativeShortsView extends FrameLayout {
         @Override public void run() { ppSwDropSkel(); ppSwMode = 2; }
     };
 
+        void ppSwProfReady() {
+        main.removeCallbacks(ppSwProfDone);
+        if (ppSwSkel == null || ppSwDir >= 0) return;
+        main.postDelayed(new Runnable() {
+            @Override public void run() {
+                View sk = ppSwSkel;
+                if (sk == null) return;
+                sk.animate().alpha(0f).setDuration(140).withEndAction(ppSwProfDone).start();
+            }
+        }, 80);
+    }
+
     private void ppSwOpenProfile() {
         host.js("window._mpfNatAct&&window._mpfNatAct('profile'," + cur + ")");
-        main.postDelayed(ppSwProfDone, 700);
+        main.postDelayed(ppSwProfDone, 6500);
     }
 
     static final class PpSwProf extends View {
         private final android.graphics.Paint bg = new android.graphics.Paint();
         private final android.graphics.Paint bar = new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
+        private final android.graphics.Paint cov = new android.graphics.Paint();
+        private final android.graphics.Paint ln = new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
         private final android.graphics.RectF rf = new android.graphics.RectF();
-        PpSwProf(Context c, int bgColor) {
+        PpSwProf(Context c) {
             super(c);
-            bg.setColor(bgColor);
-            bar.setColor(0x33808080);
+            bg.setColor(0xFF0F0F0F);
+            ln.setStrokeCap(android.graphics.Paint.Cap.ROUND);
         }
         private void rr(android.graphics.Canvas cv, float l, float t, float r, float b, float rad) {
             rf.set(l, t, r, b);
@@ -503,17 +517,32 @@ public class NativeShortsView extends FrameLayout {
         @Override protected void onDraw(android.graphics.Canvas cv) {
             float w = getWidth(), h = getHeight(), d = getResources().getDisplayMetrics().density;
             cv.drawRect(0, 0, w, h, bg);
-            float cx = w / 2f, y = 48 * d;
-            cv.drawCircle(cx, y + 44 * d, 44 * d, bar);
-            y += 108 * d;
-            rr(cv, cx - 70 * d, y, cx + 70 * d, y + 18 * d, 6 * d);
-            y += 36 * d;
-            float sx = cx - 105 * d;
-            for (int i = 0; i < 3; i++) rr(cv, sx + i * 75 * d, y, sx + i * 75 * d + 60 * d, y + 28 * d, 6 * d);
-            y += 52 * d;
-            rr(cv, cx - 90 * d, y, cx + 90 * d, y + 38 * d, 19 * d);
-            y += 62 * d;
-            float g = 2 * d, cw = (w - 2 * g) / 3f, ch = cw * 1.3f;
+            float covH = Math.min(300 * d, w / 1.8f);
+            cov.setShader(new android.graphics.LinearGradient(0, 0, 0, covH, 0xFF1A1A1A, 0xFF0F0F0F, android.graphics.Shader.TileMode.CLAMP));
+            cv.drawRect(0, 0, w, covH, cov);
+            float bx = 33 * d, by = 33 * d;
+            ln.setStyle(android.graphics.Paint.Style.FILL);
+            ln.setColor(0x73000000);
+            cv.drawCircle(bx, by, 21 * d, ln);
+            ln.setStyle(android.graphics.Paint.Style.STROKE);
+            ln.setStrokeWidth(1.5f * d);
+            ln.setColor(0x47FFFFFF);
+            cv.drawCircle(bx, by, 20.25f * d, ln);
+            ln.setStrokeWidth(2.2f * d);
+            ln.setColor(0xFFFFFFFF);
+            cv.drawLine(bx - 8 * d, by, bx + 8 * d, by, ln);
+            cv.drawLine(bx - 8 * d, by, bx - 1 * d, by - 7 * d, ln);
+            cv.drawLine(bx - 8 * d, by, bx - 1 * d, by + 7 * d, ln);
+            bar.setColor(0xFF262626);
+            cv.drawCircle(64 * d, 200 * d, 48 * d, bar);
+            bar.setColor(0xFF1E1E1E);
+            rr(cv, 126 * d, 196 * d, 276 * d, 216 * d, 6 * d);
+            rr(cv, 126 * d, 222 * d, 236 * d, 238 * d, 5 * d);
+            float[] sx = {70, 180, 290};
+            for (float s : sx) rr(cv, (s - 30) * d, 262 * d, (s + 30) * d, 298 * d, 6 * d);
+            float[][] tb = {{16, 60}, {82, 190}, {212, 252}, {282, 344}};
+            for (float[] t : tb) rr(cv, t[0] * d, 324 * d, t[1] * d, 344 * d, 6 * d);
+            float g = 2 * d, cw = (w - 2 * g) / 3f, ch = 158 * d, y = 368 * d;
             while (y < h) {
                 for (int i = 0; i < 3; i++) rr(cv, i * (cw + g), y, i * (cw + g) + cw, y + ch, 0f);
                 y += ch + g;
@@ -584,9 +613,10 @@ public class NativeShortsView extends FrameLayout {
         ppSwDropSkel();
         ViewGroup p = (ViewGroup) getParent();
         FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams((FrameLayout.LayoutParams) getLayoutParams());
-        ppSwSkel = ppSwDir > 0 ? new PpSwSkel(getContext(), ppSwSkin) : new PpSwProf(getContext(), ppSwSkin);
+        ppSwSkel = ppSwDir > 0 ? new PpSwSkel(getContext(), ppSwSkin) : new PpSwProf(getContext());
         ppSwHost = p;
-        p.addView(ppSwSkel, ppSwDir > 0 ? Math.max(0, p.indexOfChild(this)) : p.indexOfChild(this) + 1, lp);
+        if (ppSwDir > 0) p.addView(ppSwSkel, Math.max(0, p.indexOfChild(this)), lp);
+        else p.addView(ppSwSkel, p.getChildCount(), new FrameLayout.LayoutParams(-1, -1));
         ppSwSkel.setTranslationX(ppSwDir > 0 ? -getWidth() : getWidth());
     }
 
