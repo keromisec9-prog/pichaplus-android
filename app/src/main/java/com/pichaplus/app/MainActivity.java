@@ -746,23 +746,37 @@ public class MainActivity extends AppCompatActivity {
         private volatile float swTop, swH;
         private int swMode = 2;
         private float swX0, swY0, swLx, swDx, swV;
-        private long swLt;
-        private android.view.View swSkel;
+        private long swLt, swUpT;
+        private boolean swReady, swUp, swUpOk;
+        private int swGen, swTopPx, swHhPx;
+        private android.widget.FrameLayout swBox;
+        private android.widget.ImageView swImg;
+        private android.view.View swSk;
         private android.view.ViewGroup swHost;
-        private final Runnable swDrop = new Runnable() { @Override public void run() { swDropSkel(); } };
+        private final Runnable swDrop = new Runnable() { @Override public void run() { swDropBox(); } };
+        private final Runnable swWatch = new Runnable() { @Override public void run() { if (swMode == 1 && !swReady) { swDropBox(); swMode = 2; } } };
         private void swInit() {
             addJavascriptInterface(new Object() {
                 @android.webkit.JavascriptInterface public void touch(boolean ok, float top, float h) { swTop = top; swH = h; swVerdict = ok ? 2 : 1; }
                 @android.webkit.JavascriptInterface public void done() { PPWebView.this.post(swDrop); }
             }, "PichaFeedSwipe");
         }
-        private void swDropSkel() {
-            removeCallbacks(swDrop);
-            android.view.View sk = swSkel;
-            android.view.ViewGroup hs = swHost;
-            swSkel = null; swHost = null;
+        private void swDropBox() {
+            removeCallbacks(swDrop); removeCallbacks(swWatch);
+            swGen++;
+            android.view.View b = swBox; android.view.ViewGroup hs = swHost;
+            android.view.View iv = swImg, sk = swSk;
+            swBox = null; swImg = null; swSk = null; swHost = null; swReady = false; swUp = false;
             if (swMode == 3) swMode = 2;
-            if (sk != null && hs != null) { try { sk.animate().cancel(); hs.removeView(sk); } catch (Throwable t) { } }
+            if (b != null && hs != null) { try { if (iv != null) iv.animate().cancel(); if (sk != null) sk.animate().cancel(); hs.removeView(b); } catch (Throwable t) { } }
+        }
+        private android.app.Activity swActivity() {
+            android.content.Context c = getContext();
+            while (c instanceof android.content.ContextWrapper) {
+                if (c instanceof android.app.Activity) return (android.app.Activity) c;
+                c = ((android.content.ContextWrapper) c).getBaseContext();
+            }
+            return null;
         }
         @Override
         public boolean dispatchTouchEvent(android.view.MotionEvent ev) {
@@ -775,7 +789,7 @@ public class MainActivity extends AppCompatActivity {
             float d = getResources().getDisplayMetrics().density;
             if (a == android.view.MotionEvent.ACTION_DOWN) {
                 swMode = 2;
-                if (swSkel != null) return false;
+                if (swBox != null) return false;
                 if (!(getParent() instanceof android.widget.FrameLayout) || getWidth() <= 0) return false;
                 float rx = ev.getRawX();
                 if (rx < 28 * d || rx > getWidth() - 28 * d) return false;
@@ -801,39 +815,98 @@ public class MainActivity extends AppCompatActivity {
                 long t = ev.getEventTime();
                 if (t > swLt) swV = (ev.getRawX() - swLx) / (t - swLt);
                 swLx = ev.getRawX(); swLt = t; swDx = dx;
-                if (swSkel != null) swSkel.setTranslationX(getWidth() + dx);
+                if (swReady) swApply(dx);
                 return true;
             }
-            if (a == android.view.MotionEvent.ACTION_UP || a == android.view.MotionEvent.ACTION_CANCEL) { swRelease(ev, a == android.view.MotionEvent.ACTION_UP); return true; }
+            if (a == android.view.MotionEvent.ACTION_UP || a == android.view.MotionEvent.ACTION_CANCEL) {
+                boolean ok = a == android.view.MotionEvent.ACTION_UP;
+                if (swReady) swRelease(ev.getEventTime(), ok);
+                else { swUp = true; swUpOk = ok; swUpT = ev.getEventTime(); }
+                return true;
+            }
             return true;
         }
+        private void swApply(float dx) {
+            if (swImg != null) swImg.setTranslationX(dx);
+            if (swSk != null) swSk.setTranslationX(getWidth() + dx);
+        }
         private void swBegin(android.view.MotionEvent ev) {
-            swMode = 1;
+            swMode = 1; swReady = false; swUp = false;
             android.view.MotionEvent cx = android.view.MotionEvent.obtain(ev);
             cx.setAction(android.view.MotionEvent.ACTION_CANCEL);
             super.dispatchTouchEvent(cx);
             cx.recycle();
             try { getParent().requestDisallowInterceptTouchEvent(true); } catch (Throwable t) { }
             float d = getResources().getDisplayMetrics().density;
-            android.view.ViewGroup p = (android.view.ViewGroup) getParent();
-            int top = Math.round(swTop * d);
-            int hh = Math.max(Math.round(swH * d), Math.round(200 * d));
-            android.widget.FrameLayout.LayoutParams lp = new android.widget.FrameLayout.LayoutParams(-1, hh);
-            lp.topMargin = top;
-            android.view.View sk = new android.view.View(getContext());
-            sk.setBackgroundColor(0xFF000000);
-            swSkel = sk; swHost = p;
-            p.addView(sk, p.indexOfChild(this) + 1, lp);
-            sk.setTranslationX(getWidth());
+            swHost = (android.view.ViewGroup) getParent();
+            swTopPx = Math.round(swTop * d);
+            swHhPx = Math.max(Math.round(swH * d), Math.round(200 * d));
             swX0 = ev.getRawX(); swLx = swX0; swLt = ev.getEventTime(); swV = 0f; swDx = 0f;
+            final int gen = ++swGen;
+            postDelayed(swWatch, 800);
+            swCapture(gen);
         }
-        private void swRelease(android.view.MotionEvent ev, boolean up) {
+        private void swCapture(final int gen) {
+            final int w = getWidth(), top = swTopPx, hh = swHhPx;
+            final android.graphics.Bitmap bmp;
+            try { bmp = android.graphics.Bitmap.createBitmap(w, hh, android.graphics.Bitmap.Config.ARGB_8888); }
+            catch (Throwable t) { swReadyWith(null, gen); return; }
+            boolean started = false;
+            if (android.os.Build.VERSION.SDK_INT >= 26) {
+                try {
+                    android.app.Activity act = swActivity();
+                    if (act != null) {
+                        int[] loc = new int[2];
+                        getLocationInWindow(loc);
+                        android.graphics.Rect r = new android.graphics.Rect(loc[0], loc[1] + top, loc[0] + w, loc[1] + top + hh);
+                        android.view.PixelCopy.request(act.getWindow(), r, bmp, new android.view.PixelCopy.OnPixelCopyFinishedListener() {
+                            @Override public void onPixelCopyFinished(int result) {
+                                if (result == android.view.PixelCopy.SUCCESS) swReadyWith(bmp, gen);
+                                else swDrawFallback(bmp, gen);
+                            }
+                        }, new android.os.Handler(android.os.Looper.getMainLooper()));
+                        started = true;
+                    }
+                } catch (Throwable t) { started = false; }
+            }
+            if (!started) swDrawFallback(bmp, gen);
+        }
+        private void swDrawFallback(android.graphics.Bitmap bmp, int gen) {
+            if (gen != swGen) return;
+            try {
+                android.graphics.Canvas c = new android.graphics.Canvas(bmp);
+                c.translate(0, -swTopPx);
+                draw(c);
+                swReadyWith(bmp, gen);
+            } catch (Throwable t) { swReadyWith(null, gen); }
+        }
+        private void swReadyWith(android.graphics.Bitmap bmp, int gen) {
+            if (gen != swGen || swHost == null || swBox != null) return;
+            android.content.Context ctx = getContext();
+            android.widget.FrameLayout box = new android.widget.FrameLayout(ctx);
+            box.setBackgroundColor(0xFF000000);
+            box.setClipChildren(true);
+            android.widget.ImageView iv = new android.widget.ImageView(ctx);
+            iv.setScaleType(android.widget.ImageView.ScaleType.FIT_XY);
+            if (bmp != null) iv.setImageBitmap(bmp); else iv.setBackgroundColor(0xFF0F0F0F);
+            box.addView(iv, new android.widget.FrameLayout.LayoutParams(-1, -1));
+            android.view.View sk = new SwSkel(ctx);
+            box.addView(sk, new android.widget.FrameLayout.LayoutParams(-1, -1));
+            android.widget.FrameLayout.LayoutParams lp = new android.widget.FrameLayout.LayoutParams(-1, swHhPx);
+            lp.topMargin = swTopPx;
+            swHost.addView(box, swHost.indexOfChild(this) + 1, lp);
+            swBox = box; swImg = iv; swSk = sk; swReady = true;
+            removeCallbacks(swWatch);
+            swApply(swDx);
+            if (swUp) swRelease(swUpT, swUpOk);
+        }
+        private void swRelease(long evT, boolean up) {
             float W = getWidth(), d = getResources().getDisplayMetrics().density;
             float dx = swDx;
-            float vel = (ev.getEventTime() - swLt > 80) ? 0f : -swV;
+            float vel = (evT - swLt > 80) ? 0f : -swV;
             final boolean commit = up && W > 0 && (-dx / W >= 0.14f || vel >= 0.22f * d);
-            android.view.View sk = swSkel;
-            if (sk == null) { swMode = 2; return; }
+            final android.view.View iv = swImg, sk = swSk;
+            if (iv == null || sk == null) { swDropBox(); swMode = 2; return; }
             swMode = 3;
             long dur = 190;
             if (commit) {
@@ -841,18 +914,38 @@ public class MainActivity extends AppCompatActivity {
                 float v = Math.max(0f, vel);
                 if (v > 0.05f * d) dur = Math.round(Math.min(190f, Math.max(170f, 2f * remain / v)));
             }
-            sk.animate().translationX(commit ? 0f : W).setDuration(dur)
-                .setInterpolator(new android.view.animation.DecelerateInterpolator(commit ? 1.4f : 1.8f))
-                .withEndAction(new Runnable() {
-                    @Override public void run() {
-                        if (commit) {
-                            evaluateJavascript("window._ppNatFeedGo&&window._ppNatFeedGo()", null);
-                            postDelayed(swDrop, 1500);
-                        } else {
-                            swDropSkel();
-                        }
+            android.view.animation.Interpolator ip = new android.view.animation.DecelerateInterpolator(commit ? 1.4f : 1.8f);
+            iv.animate().translationX(commit ? -W : 0f).setDuration(dur).setInterpolator(ip).start();
+            sk.animate().translationX(commit ? 0f : W).setDuration(dur).setInterpolator(ip).withEndAction(new Runnable() {
+                @Override public void run() {
+                    if (commit) {
+                        evaluateJavascript("window._ppNatFeedGo&&window._ppNatFeedGo()", null);
+                        postDelayed(swDrop, 1500);
+                    } else {
+                        swDropBox();
                     }
-                }).start();
+                }
+            }).start();
+        }
+        static final class SwSkel extends android.view.View {
+            private final android.graphics.Paint bg = new android.graphics.Paint();
+            private final android.graphics.Paint bar = new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
+            private final android.graphics.RectF rf = new android.graphics.RectF();
+            SwSkel(android.content.Context c) { super(c); bg.setColor(0xFF000000); bar.setColor(0xFF1B1B1B); }
+            private void rr(android.graphics.Canvas cv, float l, float t, float r, float b, float rad) { rf.set(l, t, r, b); cv.drawRoundRect(rf, rad, rad, bar); }
+            @Override protected void onDraw(android.graphics.Canvas cv) {
+                float w = getWidth(), h = getHeight(), d = getResources().getDisplayMetrics().density;
+                cv.drawRect(0, 0, w, h, bg);
+                float x = 16 * d, avail = w - 32 * d;
+                for (int i = 0; i < 5; i++) cv.drawCircle(w - 34 * d, h - (250 + i * 56) * d, 20 * d, bar);
+                rr(cv, x, h - 201.5f * d, x + 46 * d, h - 155.5f * d, 12 * d);
+                rr(cv, x, h - 144.5f * d, x + 90 * d, h - 136.5f * d, 4 * d);
+                rr(cv, x, h - 127.5f * d, x + avail * 0.8f, h - 109.5f * d, 6 * d);
+                rr(cv, x, h - 103.5f * d, x + avail * 0.55f, h - 85.5f * d, 6 * d);
+                rr(cv, x, h - 76f * d, x + avail * 0.95f, h - 63.5f * d, 5 * d);
+                rr(cv, x, h - 57f * d, x + avail * 0.7f, h - 45.5f * d, 5 * d);
+                rr(cv, x, h - 23.5f * d, x + avail * 0.9f, h - 22.5f * d, 1 * d);
+            }
         }
         @Override
         public void onProvideAutofillVirtualStructure(android.view.ViewStructure structure, int flags) {
