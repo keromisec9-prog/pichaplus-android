@@ -969,6 +969,29 @@ public class MainActivity extends AppCompatActivity {
                     rr(cv, bar, x, h - 76f * d, x + avail * 0.95f, h - 63.5f * d, 5 * d);
                     rr(cv, bar, x, h - 57f * d, x + avail * 0.7f, h - 45.5f * d, 5 * d);
                     rr(cv, bar, x, h - 23.5f * d, x + avail * 0.9f, h - 22.5f * d, 1 * d);
+                } else if (kind == 4) {
+                    float x = 16 * d;
+                    cv.drawCircle(w - 34 * d, 30 * d, 16 * d, bar);
+                    cv.drawCircle(w - 84 * d, 30 * d, 16 * d, bar);
+                    cv.drawCircle(w - 134 * d, 30 * d, 16 * d, bar);
+                    rr(cv, bar, x, 18 * d, x + 130 * d, 42 * d, 8 * d);
+                    float hy = 62 * d, hb = hy + 290 * d;
+                    cv.drawRect(0, hy, w, hb, card);
+                    rr(cv, bar, x, hb - 128 * d, x + 190 * d, hb - 96 * d, 6 * d);
+                    rr(cv, bar, x, hb - 84 * d, x + (w - 2 * x) * 0.8f, hb - 70 * d, 5 * d);
+                    rr(cv, bar, x, hb - 60 * d, x + (w - 2 * x) * 0.55f, hb - 46 * d, 5 * d);
+                    rr(cv, bar, x, hb - 36 * d, x + 110 * d, hb - 4 * d, 8 * d);
+                    float dy = hb + 14 * d;
+                    cv.drawCircle(w / 2f - 24 * d, dy, 3 * d, bar);
+                    rr(cv, bar, w / 2f - 14 * d, dy - 3 * d, w / 2f + 14 * d, dy + 3 * d, 3 * d);
+                    cv.drawCircle(w / 2f + 24 * d, dy, 3 * d, bar);
+                    float y = dy + 26 * d, pw = 112 * d, ph = 165 * d;
+                    while (y < h) {
+                        rr(cv, bar, x, y, x + 150 * d, y + 18 * d, 6 * d);
+                        y += 30 * d;
+                        for (float px = x; px < w; px += pw + 10 * d) rr(cv, card, px, y, px + pw, y + ph, 10 * d);
+                        y += ph + 24 * d;
+                    }
                 } else if (kind == 2) {
                     float x = 12 * d, y = 12 * d, avail = w - 24 * d;
                     rr(cv, bar, x, y, x + 150 * d, y + 20 * d, 6 * d);
