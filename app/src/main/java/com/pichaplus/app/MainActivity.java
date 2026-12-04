@@ -741,7 +741,119 @@ public class MainActivity extends AppCompatActivity {
     private Boolean ppLastAutofill = null;
 
     static class PPWebView extends WebView {
-        PPWebView(android.content.Context c) { super(c); }
+        PPWebView(android.content.Context c) { super(c); swInit(); }
+        private volatile int swVerdict;
+        private volatile float swTop, swH;
+        private int swMode = 2;
+        private float swX0, swY0, swLx, swDx, swV;
+        private long swLt;
+        private android.view.View swSkel;
+        private android.view.ViewGroup swHost;
+        private final Runnable swDrop = new Runnable() { @Override public void run() { swDropSkel(); } };
+        private void swInit() {
+            addJavascriptInterface(new Object() {
+                @android.webkit.JavascriptInterface public void touch(boolean ok, float top, float h) { swTop = top; swH = h; swVerdict = ok ? 2 : 1; }
+                @android.webkit.JavascriptInterface public void done() { PPWebView.this.post(swDrop); }
+            }, "PichaFeedSwipe");
+        }
+        private void swDropSkel() {
+            removeCallbacks(swDrop);
+            android.view.View sk = swSkel;
+            android.view.ViewGroup hs = swHost;
+            swSkel = null; swHost = null;
+            if (swMode == 3) swMode = 2;
+            if (sk != null && hs != null) { try { sk.animate().cancel(); hs.removeView(sk); } catch (Throwable t) { } }
+        }
+        @Override
+        public boolean dispatchTouchEvent(android.view.MotionEvent ev) {
+            try { if (swHandle(ev)) return true; } catch (Throwable t) { swMode = 2; }
+            return super.dispatchTouchEvent(ev);
+        }
+        private boolean swHandle(android.view.MotionEvent ev) {
+            int a = ev.getActionMasked();
+            if (swMode == 3) return true;
+            float d = getResources().getDisplayMetrics().density;
+            if (a == android.view.MotionEvent.ACTION_DOWN) {
+                swMode = 2;
+                if (swSkel != null) return false;
+                if (!(getParent() instanceof android.widget.FrameLayout) || getWidth() <= 0) return false;
+                float rx = ev.getRawX();
+                if (rx < 28 * d || rx > getWidth() - 28 * d) return false;
+                if (ev.getY() > getHeight() - 90 * d) return false;
+                swVerdict = 0; swMode = 0;
+                swX0 = rx; swY0 = ev.getRawY();
+                return false;
+            }
+            if (swMode == 2) return false;
+            if (swMode == 0) {
+                if (a == android.view.MotionEvent.ACTION_POINTER_DOWN || a == android.view.MotionEvent.ACTION_UP || a == android.view.MotionEvent.ACTION_CANCEL) { swMode = 2; return false; }
+                if (a != android.view.MotionEvent.ACTION_MOVE) return false;
+                float dx0 = ev.getRawX() - swX0, dy0 = ev.getRawY() - swY0, thr = 8 * d;
+                if (Math.abs(dx0) < thr && Math.abs(dy0) < thr) return false;
+                if (!(dx0 < 0 && -dx0 > Math.abs(dy0) * 1.2f)) { swMode = 2; return false; }
+                int v = swVerdict;
+                if (v == 1) { swMode = 2; return false; }
+                if (v == 0) return false;
+                swBegin(ev);
+            }
+            if (a == android.view.MotionEvent.ACTION_MOVE) {
+                float dx = Math.min(0f, ev.getRawX() - swX0);
+                long t = ev.getEventTime();
+                if (t > swLt) swV = (ev.getRawX() - swLx) / (t - swLt);
+                swLx = ev.getRawX(); swLt = t; swDx = dx;
+                if (swSkel != null) swSkel.setTranslationX(getWidth() + dx);
+                return true;
+            }
+            if (a == android.view.MotionEvent.ACTION_UP || a == android.view.MotionEvent.ACTION_CANCEL) { swRelease(ev, a == android.view.MotionEvent.ACTION_UP); return true; }
+            return true;
+        }
+        private void swBegin(android.view.MotionEvent ev) {
+            swMode = 1;
+            android.view.MotionEvent cx = android.view.MotionEvent.obtain(ev);
+            cx.setAction(android.view.MotionEvent.ACTION_CANCEL);
+            super.dispatchTouchEvent(cx);
+            cx.recycle();
+            try { getParent().requestDisallowInterceptTouchEvent(true); } catch (Throwable t) { }
+            float d = getResources().getDisplayMetrics().density;
+            android.view.ViewGroup p = (android.view.ViewGroup) getParent();
+            int top = Math.round(swTop * d);
+            int hh = Math.max(Math.round(swH * d), Math.round(200 * d));
+            android.widget.FrameLayout.LayoutParams lp = new android.widget.FrameLayout.LayoutParams(-1, hh);
+            lp.topMargin = top;
+            android.view.View sk = new android.view.View(getContext());
+            sk.setBackgroundColor(0xFF000000);
+            swSkel = sk; swHost = p;
+            p.addView(sk, p.indexOfChild(this) + 1, lp);
+            sk.setTranslationX(getWidth());
+            swX0 = ev.getRawX(); swLx = swX0; swLt = ev.getEventTime(); swV = 0f; swDx = 0f;
+        }
+        private void swRelease(android.view.MotionEvent ev, boolean up) {
+            float W = getWidth(), d = getResources().getDisplayMetrics().density;
+            float dx = swDx;
+            float vel = (ev.getEventTime() - swLt > 80) ? 0f : -swV;
+            final boolean commit = up && W > 0 && (-dx / W >= 0.14f || vel >= 0.22f * d);
+            android.view.View sk = swSkel;
+            if (sk == null) { swMode = 2; return; }
+            swMode = 3;
+            long dur = 190;
+            if (commit) {
+                float remain = Math.max(40f * d, W + dx);
+                float v = Math.max(0f, vel);
+                if (v > 0.05f * d) dur = Math.round(Math.min(190f, Math.max(170f, 2f * remain / v)));
+            }
+            sk.animate().translationX(commit ? 0f : W).setDuration(dur)
+                .setInterpolator(new android.view.animation.DecelerateInterpolator(commit ? 1.4f : 1.8f))
+                .withEndAction(new Runnable() {
+                    @Override public void run() {
+                        if (commit) {
+                            evaluateJavascript("window._ppNatFeedGo&&window._ppNatFeedGo()", null);
+                            postDelayed(swDrop, 1500);
+                        } else {
+                            swDropSkel();
+                        }
+                    }
+                }).start();
+        }
         @Override
         public void onProvideAutofillVirtualStructure(android.view.ViewStructure structure, int flags) {
             if (ppAutofillOn) super.onProvideAutofillVirtualStructure(structure, flags);
