@@ -483,7 +483,6 @@ public class NativeShortsView extends FrameLayout {
     };
 
     private void ppSwOpenProfile() {
-        setTranslationX(0f);
         host.js("window._mpfNatAct&&window._mpfNatAct('profile'," + cur + ")");
         main.postDelayed(ppSwProfDone, 700);
     }
@@ -674,6 +673,7 @@ public class NativeShortsView extends FrameLayout {
     private void setShown(boolean v) {
         if (v == shown && (getVisibility() == VISIBLE) == v) return;
         shown = v;
+        if (v) setTranslationX(0f);
         setVisibility(v ? VISIBLE : GONE);
         if (v) {
             SP sp = players.get(cur);
