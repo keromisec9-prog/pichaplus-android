@@ -470,6 +470,15 @@ public class NativeShortsView extends FrameLayout {
         }
     }
 
+    // ===== Swipe LEFT on a short -> creator profile (TikTok-style), added Dec 2026 =====
+    // Flow: ppSwHandle (touch) -> ppSwBegin shows the PpSwProf skeleton -> on release ppSwAnimate -> ppSwOpenProfile.
+    // ppSwOpenProfile asks the page to open the profile (creator: _mpfNatAct('profile'), platform: _ppPlatProfile()).
+    // The pager stays parked off-screen (translationX) while the page hides it; setShown(true) resets translationX.
+    // The page reports the profile has rendered (PichaShorts.profReady -> ppSwProfReady) and the skeleton fades out.
+    // ppSwProfDone is the 6.5s failsafe: it drops the skeleton and, if the profile never opened, slides the pager back.
+    // Gotcha: never reset translationX before the page hides the pager (that caused a visible blink in v306).
+    // ppSwProfKind(): 1 = creator-owned short, 2 = platform-owned (no creator; the page shows the dummy invite-only
+    //                 profile), 0 = no swipe (creator-uploaded but its creator is not loaded yet, or no item).
     private int ppSwProfKind() {
         try {
             if (cur < 0 || cur >= items.size()) return 0;
@@ -489,7 +498,9 @@ public class NativeShortsView extends FrameLayout {
         }
     };
 
-        void ppSwProfReady() {
+        // Called from the page (ShortsController.profReady) once the profile has rendered: fades the skeleton out.
+    // Only acts for the left swipe (ppSwDir < 0).
+    void ppSwProfReady() {
         main.removeCallbacks(ppSwProfDone);
         if (ppSwSkel == null || ppSwDir >= 0) return;
         main.postDelayed(new Runnable() {
@@ -507,6 +518,9 @@ public class NativeShortsView extends FrameLayout {
         main.postDelayed(ppSwProfDone, 6500);
     }
 
+    // Full-screen skeleton of the creator profile page (cover, back button, avatar, name, stats, tabs, grid).
+    // It covers the WHOLE parent (header and bottom nav too) because #ppCr is a full-screen overlay; a pager-sized
+    // skeleton made the header and nav pop in when it was removed (the flicker fixed in v308). Keep it matching #ppCr.
     static final class PpSwProf extends View {
         private final android.graphics.Paint bg = new android.graphics.Paint();
         private final android.graphics.Paint bar = new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
