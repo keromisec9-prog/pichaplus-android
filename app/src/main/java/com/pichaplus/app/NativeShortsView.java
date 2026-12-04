@@ -470,16 +470,23 @@ public class NativeShortsView extends FrameLayout {
         }
     }
 
-    private boolean ppSwCanProfile() {
+    private int ppSwProfKind() {
         try {
-            if (cur < 0 || cur >= items.size()) return false;
-            String u = items.get(cur).user;
-            return u != null && !u.isEmpty();
-        } catch (Throwable t) { return false; }
+            if (cur < 0 || cur >= items.size()) return 0;
+            Item it = items.get(cur);
+            if (it.user != null && !it.user.isEmpty()) return 1;
+            return it.studio ? 0 : 2;
+        } catch (Throwable t) { return 0; }
     }
 
+    private boolean ppSwCanProfile() { return ppSwProfKind() != 0; }
+
     private final Runnable ppSwProfDone = new Runnable() {
-        @Override public void run() { ppSwDropSkel(); ppSwMode = 2; }
+        @Override public void run() {
+            ppSwDropSkel();
+            ppSwMode = 2;
+            if (shown && getVisibility() == VISIBLE && getTranslationX() != 0f) animate().translationX(0f).setDuration(190).start();
+        }
     };
 
         void ppSwProfReady() {
@@ -495,7 +502,8 @@ public class NativeShortsView extends FrameLayout {
     }
 
     private void ppSwOpenProfile() {
-        host.js("window._mpfNatAct&&window._mpfNatAct('profile'," + cur + ")");
+        if (ppSwProfKind() == 2) host.js("window._ppPlatProfile&&window._ppPlatProfile()");
+        else host.js("window._mpfNatAct&&window._mpfNatAct('profile'," + cur + ")");
         main.postDelayed(ppSwProfDone, 6500);
     }
 
