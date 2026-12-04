@@ -1073,7 +1073,7 @@ public class MainActivity extends AppCompatActivity {
     @Override
     public void onBackPressed() {
         webView.evaluateJavascript(
-            "(function(){try{return !!(window.__ppShareClose&&window.__ppShareClose());}catch(e){return false;}})()",
+            "(function(){try{return !!(window.__ppShareClose&&window.__ppShareClose())||!!(window.__ppCrBackKey&&window.__ppCrBackKey());}catch(e){return false;}})()",
             new android.webkit.ValueCallback<String>() {
                 @Override public void onReceiveValue(String v) {
                     if ("true".equals(v)) return;
