@@ -742,9 +742,10 @@ public class MainActivity extends AppCompatActivity {
 
     static class PPWebView extends WebView {
         PPWebView(android.content.Context c) { super(c); swInit(); }
-        private volatile int swVerdict;
+        private volatile int swVerdict, swSkL, swSkR;
         private volatile float swTop, swH;
-        private int swMode = 2;
+        private volatile String swFn = "_ppNatFeedGo";
+        private int swMode = 2, swDir = -1, swKind = 1;
         private float swX0, swY0, swLx, swDx, swV;
         private long swLt, swUpT;
         private boolean swReady, swUp, swUpOk;
@@ -757,7 +758,14 @@ public class MainActivity extends AppCompatActivity {
         private final Runnable swWatch = new Runnable() { @Override public void run() { if (swMode == 1 && !swReady) { swDropBox(); swMode = 2; } } };
         private void swInit() {
             addJavascriptInterface(new Object() {
-                @android.webkit.JavascriptInterface public void touch(boolean ok, float top, float h) { swTop = top; swH = h; swVerdict = ok ? 2 : 1; }
+                @android.webkit.JavascriptInterface public void touch(boolean ok, float top, float h) {
+                    swTop = top; swH = h; swSkL = 1; swSkR = 0; swFn = "_ppNatFeedGo"; swVerdict = ok ? 2 : 1;
+                }
+                @android.webkit.JavascriptInterface public void touch2(boolean ok, float top, float h, int skL, int skR, String fn) {
+                    swTop = top; swH = h; swSkL = skL; swSkR = skR;
+                    swFn = (fn != null && fn.matches("[A-Za-z_][A-Za-z0-9_]*")) ? fn : "_ppNatFeedGo";
+                    swVerdict = ok ? 2 : 1;
+                }
                 @android.webkit.JavascriptInterface public void done() { PPWebView.this.post(swDrop); }
             }, "PichaFeedSwipe");
         }
@@ -804,14 +812,18 @@ public class MainActivity extends AppCompatActivity {
                 if (a != android.view.MotionEvent.ACTION_MOVE) return false;
                 float dx0 = ev.getRawX() - swX0, dy0 = ev.getRawY() - swY0, thr = 8 * d;
                 if (Math.abs(dx0) < thr && Math.abs(dy0) < thr) return false;
-                if (!(dx0 < 0 && -dx0 > Math.abs(dy0) * 1.2f)) { swMode = 2; return false; }
+                if (!(Math.abs(dx0) > Math.abs(dy0) * 1.2f)) { swMode = 2; return false; }
                 int v = swVerdict;
                 if (v == 1) { swMode = 2; return false; }
                 if (v == 0) return false;
+                int dir = dx0 < 0 ? -1 : 1;
+                if ((dir < 0 ? swSkL : swSkR) == 0) { swMode = 2; return false; }
+                swDir = dir;
                 swBegin(ev);
             }
             if (a == android.view.MotionEvent.ACTION_MOVE) {
-                float dx = Math.min(0f, ev.getRawX() - swX0);
+                float raw = ev.getRawX() - swX0;
+                float dx = swDir < 0 ? Math.min(0f, raw) : Math.max(0f, raw);
                 long t = ev.getEventTime();
                 if (t > swLt) swV = (ev.getRawX() - swLx) / (t - swLt);
                 swLx = ev.getRawX(); swLt = t; swDx = dx;
@@ -828,10 +840,11 @@ public class MainActivity extends AppCompatActivity {
         }
         private void swApply(float dx) {
             if (swImg != null) swImg.setTranslationX(dx);
-            if (swSk != null) swSk.setTranslationX(getWidth() + dx);
+            if (swSk != null) swSk.setTranslationX((swDir < 0 ? getWidth() : -getWidth()) + dx);
         }
         private void swBegin(android.view.MotionEvent ev) {
             swMode = 1; swReady = false; swUp = false;
+            swKind = swDir < 0 ? swSkL : swSkR;
             android.view.MotionEvent cx = android.view.MotionEvent.obtain(ev);
             cx.setAction(android.view.MotionEvent.ACTION_CANCEL);
             super.dispatchTouchEvent(cx);
@@ -884,13 +897,13 @@ public class MainActivity extends AppCompatActivity {
             if (gen != swGen || swHost == null || swBox != null) return;
             android.content.Context ctx = getContext();
             android.widget.FrameLayout box = new android.widget.FrameLayout(ctx);
-            box.setBackgroundColor(0xFF000000);
+            box.setBackgroundColor(swKind == 1 ? 0xFF000000 : 0xFF0F0F0F);
             box.setClipChildren(true);
             android.widget.ImageView iv = new android.widget.ImageView(ctx);
             iv.setScaleType(android.widget.ImageView.ScaleType.FIT_XY);
             if (bmp != null) iv.setImageBitmap(bmp); else iv.setBackgroundColor(0xFF0F0F0F);
             box.addView(iv, new android.widget.FrameLayout.LayoutParams(-1, -1));
-            android.view.View sk = new SwSkel(ctx);
+            android.view.View sk = new SwSkel(ctx, swKind);
             box.addView(sk, new android.widget.FrameLayout.LayoutParams(-1, -1));
             android.widget.FrameLayout.LayoutParams lp = new android.widget.FrameLayout.LayoutParams(-1, swHhPx);
             lp.topMargin = swTopPx;
@@ -903,23 +916,25 @@ public class MainActivity extends AppCompatActivity {
         private void swRelease(long evT, boolean up) {
             float W = getWidth(), d = getResources().getDisplayMetrics().density;
             float dx = swDx;
-            float vel = (evT - swLt > 80) ? 0f : -swV;
-            final boolean commit = up && W > 0 && (-dx / W >= 0.14f || vel >= 0.22f * d);
+            final int dir = swDir;
+            final String fn = swFn;
+            float vel = (evT - swLt > 80) ? 0f : (dir < 0 ? -swV : swV);
+            final boolean commit = up && W > 0 && (Math.abs(dx) / W >= 0.14f || vel >= 0.22f * d);
             final android.view.View iv = swImg, sk = swSk;
             if (iv == null || sk == null) { swDropBox(); swMode = 2; return; }
             swMode = 3;
             long dur = 190;
             if (commit) {
-                float remain = Math.max(40f * d, W + dx);
+                float remain = Math.max(40f * d, W - Math.abs(dx));
                 float v = Math.max(0f, vel);
                 if (v > 0.05f * d) dur = Math.round(Math.min(190f, Math.max(170f, 2f * remain / v)));
             }
             android.view.animation.Interpolator ip = new android.view.animation.DecelerateInterpolator(commit ? 1.4f : 1.8f);
-            iv.animate().translationX(commit ? -W : 0f).setDuration(dur).setInterpolator(ip).start();
-            sk.animate().translationX(commit ? 0f : W).setDuration(dur).setInterpolator(ip).withEndAction(new Runnable() {
+            iv.animate().translationX(commit ? dir * W : 0f).setDuration(dur).setInterpolator(ip).start();
+            sk.animate().translationX(commit ? 0f : -dir * W).setDuration(dur).setInterpolator(ip).withEndAction(new Runnable() {
                 @Override public void run() {
                     if (commit) {
-                        evaluateJavascript("window._ppNatFeedGo&&window._ppNatFeedGo()", null);
+                        evaluateJavascript("window." + fn + "&&window." + fn + "(" + dir + ")", null);
                         postDelayed(swDrop, 1500);
                     } else {
                         swDropBox();
@@ -928,23 +943,63 @@ public class MainActivity extends AppCompatActivity {
             }).start();
         }
         static final class SwSkel extends android.view.View {
+            private final int kind;
             private final android.graphics.Paint bg = new android.graphics.Paint();
+            private final android.graphics.Paint card = new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
             private final android.graphics.Paint bar = new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
             private final android.graphics.RectF rf = new android.graphics.RectF();
-            SwSkel(android.content.Context c) { super(c); bg.setColor(0xFF000000); bar.setColor(0xFF1B1B1B); }
-            private void rr(android.graphics.Canvas cv, float l, float t, float r, float b, float rad) { rf.set(l, t, r, b); cv.drawRoundRect(rf, rad, rad, bar); }
+            SwSkel(android.content.Context c, int kind) {
+                super(c);
+                this.kind = kind;
+                bg.setColor(kind == 1 ? 0xFF000000 : 0xFF0F0F0F);
+                card.setColor(kind == 1 ? 0xFF1B1B1B : 0xFF181818);
+                bar.setColor(kind == 1 ? 0xFF1B1B1B : 0xFF242424);
+            }
+            private void rr(android.graphics.Canvas cv, android.graphics.Paint p, float l, float t, float r, float b, float rad) { rf.set(l, t, r, b); cv.drawRoundRect(rf, rad, rad, p); }
             @Override protected void onDraw(android.graphics.Canvas cv) {
                 float w = getWidth(), h = getHeight(), d = getResources().getDisplayMetrics().density;
                 cv.drawRect(0, 0, w, h, bg);
-                float x = 16 * d, avail = w - 32 * d;
-                for (int i = 0; i < 5; i++) cv.drawCircle(w - 34 * d, h - (250 + i * 56) * d, 20 * d, bar);
-                rr(cv, x, h - 201.5f * d, x + 46 * d, h - 155.5f * d, 12 * d);
-                rr(cv, x, h - 144.5f * d, x + 90 * d, h - 136.5f * d, 4 * d);
-                rr(cv, x, h - 127.5f * d, x + avail * 0.8f, h - 109.5f * d, 6 * d);
-                rr(cv, x, h - 103.5f * d, x + avail * 0.55f, h - 85.5f * d, 6 * d);
-                rr(cv, x, h - 76f * d, x + avail * 0.95f, h - 63.5f * d, 5 * d);
-                rr(cv, x, h - 57f * d, x + avail * 0.7f, h - 45.5f * d, 5 * d);
-                rr(cv, x, h - 23.5f * d, x + avail * 0.9f, h - 22.5f * d, 1 * d);
+                if (kind == 1) {
+                    float x = 16 * d, avail = w - 32 * d;
+                    for (int i = 0; i < 5; i++) cv.drawCircle(w - 34 * d, h - (250 + i * 56) * d, 20 * d, bar);
+                    rr(cv, bar, x, h - 201.5f * d, x + 46 * d, h - 155.5f * d, 12 * d);
+                    rr(cv, bar, x, h - 144.5f * d, x + 90 * d, h - 136.5f * d, 4 * d);
+                    rr(cv, bar, x, h - 127.5f * d, x + avail * 0.8f, h - 109.5f * d, 6 * d);
+                    rr(cv, bar, x, h - 103.5f * d, x + avail * 0.55f, h - 85.5f * d, 6 * d);
+                    rr(cv, bar, x, h - 76f * d, x + avail * 0.95f, h - 63.5f * d, 5 * d);
+                    rr(cv, bar, x, h - 57f * d, x + avail * 0.7f, h - 45.5f * d, 5 * d);
+                    rr(cv, bar, x, h - 23.5f * d, x + avail * 0.9f, h - 22.5f * d, 1 * d);
+                } else if (kind == 2) {
+                    float x = 12 * d, y = 12 * d, avail = w - 24 * d;
+                    rr(cv, bar, x, y, x + 150 * d, y + 20 * d, 6 * d);
+                    y += 34 * d;
+                    for (int i = 0; i < 3; i++) {
+                        float cx = x + i * 118 * d;
+                        rr(cv, card, cx, y, cx + 108 * d, y + 150 * d, 12 * d);
+                        cv.drawCircle(cx + 54 * d, y + 40 * d, 29 * d, bar);
+                        rr(cv, bar, cx + 19 * d, y + 82 * d, cx + 89 * d, y + 93 * d, 5 * d);
+                        rr(cv, bar, cx + 31 * d, y + 100 * d, cx + 77 * d, y + 109 * d, 4 * d);
+                        rr(cv, bar, cx + 10 * d, y + 118 * d, cx + 98 * d, y + 140 * d, 8 * d);
+                    }
+                    y += 166 * d;
+                    rr(cv, card, x, y, x + 64 * d, y + 34 * d, 17 * d);
+                    rr(cv, card, x + 72 * d, y, x + 164 * d, y + 34 * d, 17 * d);
+                    rr(cv, card, w - 12 * d - 120 * d, y, w - 12 * d, y + 34 * d, 17 * d);
+                    y += 50 * d;
+                    while (y < h) {
+                        cv.drawCircle(x + 27 * d, y + 27 * d, 27 * d, card);
+                        rr(cv, card, x + 66 * d, y + 8 * d, x + 66 * d + (avail - 66 * d) * 0.55f, y + 24 * d, 6 * d);
+                        rr(cv, card, x + 66 * d, y + 32 * d, x + 66 * d + (avail - 66 * d) * 0.3f, y + 44 * d, 6 * d);
+                        y += 66 * d;
+                    }
+                } else {
+                    float m = 15 * d, gap = 11 * d, cw = (w - 2 * m - gap) / 2f, ch = 110 * d, y = 16 * d;
+                    while (y < h) {
+                        rr(cv, card, m, y, m + cw, y + ch, 18 * d);
+                        rr(cv, card, m + cw + gap, y, m + 2 * cw + gap, y + ch, 18 * d);
+                        y += ch + gap;
+                    }
+                }
             }
         }
         @Override
