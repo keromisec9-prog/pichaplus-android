@@ -433,6 +433,7 @@ public class NativeShortsView extends FrameLayout {
     private int ppSwSkin = 0xFF0A0A0A;
     private View ppSwSkel;
     private ViewGroup ppSwHost;
+    private int ppSwDir = 1;
 
     void setSkin(int argb) { ppSwSkin = argb; }
 
@@ -469,6 +470,58 @@ public class NativeShortsView extends FrameLayout {
         }
     }
 
+    private boolean ppSwCanProfile() {
+        try {
+            if (cur < 0 || cur >= items.size()) return false;
+            String u = items.get(cur).user;
+            return u != null && !u.isEmpty();
+        } catch (Throwable t) { return false; }
+    }
+
+    private final Runnable ppSwProfDone = new Runnable() {
+        @Override public void run() { ppSwDropSkel(); ppSwMode = 2; }
+    };
+
+    private void ppSwOpenProfile() {
+        setTranslationX(0f);
+        host.js("window._mpfNatAct&&window._mpfNatAct('profile'," + cur + ")");
+        main.postDelayed(ppSwProfDone, 700);
+    }
+
+    static final class PpSwProf extends View {
+        private final android.graphics.Paint bg = new android.graphics.Paint();
+        private final android.graphics.Paint bar = new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
+        private final android.graphics.RectF rf = new android.graphics.RectF();
+        PpSwProf(Context c, int bgColor) {
+            super(c);
+            bg.setColor(bgColor);
+            bar.setColor(0x33808080);
+        }
+        private void rr(android.graphics.Canvas cv, float l, float t, float r, float b, float rad) {
+            rf.set(l, t, r, b);
+            cv.drawRoundRect(rf, rad, rad, bar);
+        }
+        @Override protected void onDraw(android.graphics.Canvas cv) {
+            float w = getWidth(), h = getHeight(), d = getResources().getDisplayMetrics().density;
+            cv.drawRect(0, 0, w, h, bg);
+            float cx = w / 2f, y = 48 * d;
+            cv.drawCircle(cx, y + 44 * d, 44 * d, bar);
+            y += 108 * d;
+            rr(cv, cx - 70 * d, y, cx + 70 * d, y + 18 * d, 6 * d);
+            y += 36 * d;
+            float sx = cx - 105 * d;
+            for (int i = 0; i < 3; i++) rr(cv, sx + i * 75 * d, y, sx + i * 75 * d + 60 * d, y + 28 * d, 6 * d);
+            y += 52 * d;
+            rr(cv, cx - 90 * d, y, cx + 90 * d, y + 38 * d, 19 * d);
+            y += 62 * d;
+            float g = 2 * d, cw = (w - 2 * g) / 3f, ch = cw * 1.3f;
+            while (y < h) {
+                for (int i = 0; i < 3; i++) rr(cv, i * (cw + g), y, i * (cw + g) + cw, y + ch, 0f);
+                y += ch + g;
+            }
+        }
+    }
+
     private final Runnable ppSwFailsafe = new Runnable() {
         @Override public void run() {
             if (getParent() == null) return;
@@ -501,15 +554,18 @@ public class NativeShortsView extends FrameLayout {
             if (a != MotionEvent.ACTION_MOVE) return false;
             float dx0 = ev.getRawX() - ppSwX, dy0 = ev.getRawY() - ppSwY, thr = dp(getContext(), 8);
             if (Math.abs(dx0) < thr && Math.abs(dy0) < thr) return false;
-            if (dx0 > 0 && dx0 > Math.abs(dy0) * 1.2f) { ppSwBegin(ev); } else { ppSwMode = 2; return false; }
+            if (dx0 > Math.abs(dy0) * 1.2f) { ppSwDir = 1; ppSwBegin(ev); }
+            else if (-dx0 > Math.abs(dy0) * 1.2f && ppSwCanProfile() && ppSwX < getResources().getDisplayMetrics().widthPixels - dp(getContext(), 28)) { ppSwDir = -1; ppSwBegin(ev); }
+            else { ppSwMode = 2; return false; }
         }
         if (a == MotionEvent.ACTION_MOVE) {
-            float dx = Math.max(0f, ev.getRawX() - ppSwX);
+            float rawD = ev.getRawX() - ppSwX;
+            float dx = ppSwDir > 0 ? Math.max(0f, rawD) : Math.min(0f, rawD);
             long t = ev.getEventTime();
             if (t > ppSwLt) ppSwV = (ev.getRawX() - ppSwLx) / (t - ppSwLt);
             ppSwLx = ev.getRawX(); ppSwLt = t; ppSwDx = dx;
             setTranslationX(dx);
-            if (ppSwSkel != null) ppSwSkel.setTranslationX(dx - getWidth());
+            if (ppSwSkel != null) ppSwSkel.setTranslationX(ppSwDir > 0 ? dx - getWidth() : dx + getWidth());
             return true;
         }
         if (a == MotionEvent.ACTION_UP || a == MotionEvent.ACTION_CANCEL) {
@@ -529,16 +585,16 @@ public class NativeShortsView extends FrameLayout {
         ppSwDropSkel();
         ViewGroup p = (ViewGroup) getParent();
         FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams((FrameLayout.LayoutParams) getLayoutParams());
-        ppSwSkel = new PpSwSkel(getContext(), ppSwSkin);
+        ppSwSkel = ppSwDir > 0 ? new PpSwSkel(getContext(), ppSwSkin) : new PpSwProf(getContext(), ppSwSkin);
         ppSwHost = p;
-        p.addView(ppSwSkel, Math.max(0, p.indexOfChild(this)), lp);
-        ppSwSkel.setTranslationX(-getWidth());
+        p.addView(ppSwSkel, ppSwDir > 0 ? Math.max(0, p.indexOfChild(this)) : p.indexOfChild(this) + 1, lp);
+        ppSwSkel.setTranslationX(ppSwDir > 0 ? -getWidth() : getWidth());
     }
 
     private void ppSwRelease(MotionEvent ev, boolean up) {
         float W = getWidth(), d = getResources().getDisplayMetrics().density;
-        float dx = ppSwDx;
-        float vel = (ev.getEventTime() - ppSwLt > 80) ? 0f : ppSwV;
+        float dx = Math.abs(ppSwDx);
+        float vel = (ev.getEventTime() - ppSwLt > 80) ? 0f : ppSwV * ppSwDir;
         boolean commit = up && (W > 0 && (dx / W >= 0.14f || vel >= 0.22f * d));
         ppSwMode = 3;
         long dur = 190;
@@ -554,10 +610,11 @@ public class NativeShortsView extends FrameLayout {
         final float W = getWidth();
         final View sk = ppSwSkel;
         android.view.animation.Interpolator ip = new android.view.animation.DecelerateInterpolator(commit ? 1.4f : 1.8f);
-        if (sk != null) sk.animate().translationX(commit ? 0f : -W).setDuration(dur).setInterpolator(ip).start();
-        animate().translationX(commit ? W : 0f).setDuration(dur).setInterpolator(ip).withEndAction(new Runnable() {
+        if (sk != null) sk.animate().translationX(commit ? 0f : -ppSwDir * W).setDuration(dur).setInterpolator(ip).start();
+        animate().translationX(commit ? ppSwDir * W : 0f).setDuration(dur).setInterpolator(ip).withEndAction(new Runnable() {
             @Override public void run() {
                 if (commit) {
+                    if (ppSwDir < 0) { ppSwOpenProfile(); return; }
                     host.js("window._mpfNatSwipe&&window._mpfNatSwipe('feed')");
                     main.postDelayed(ppSwFailsafe, 1500);
                 } else {
