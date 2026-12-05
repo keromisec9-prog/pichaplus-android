@@ -40,6 +40,20 @@ public class FeedController {
     private volatile int posIdx = 0;
     private volatile float posOff = 0f;
     private long lastSync = 0, lastVis = 0;
+    private float accDy = 0f;
+    private void fitTex() {
+        try {
+            if (pv == null || pvTex == null) return;
+            androidx.media3.common.VideoSize vs = pv.getVideoSize();
+            android.view.TextureView t = pvTex;
+            int vw = vs.width, vh = vs.height, W = t.getWidth(), H = t.getHeight();
+            if (vw <= 0 || vh <= 0 || W <= 0 || H <= 0) return;
+            float sc = Math.max((float) W / vw, (float) H / vh);
+            android.graphics.Matrix m = new android.graphics.Matrix();
+            m.setScale(vw * sc / W, vh * sc / H, W / 2f, H / 2f);
+            t.setTransform(m);
+        } catch (Throwable e) { }
+    }
     private String visSig = "";
     private androidx.media3.exoplayer.ExoPlayer pv;
     private android.view.TextureView pvTex;
@@ -83,6 +97,7 @@ public class FeedController {
             .setLoadControl(lc).build();
         pv.addListener(new androidx.media3.common.Player.Listener() {
             @Override public void onRenderedFirstFrame() {
+                fitTex();
                 if (pvTex != null) pvTex.animate().alpha(1f).setDuration(400).start();
                 if (pvMuteV != null) { muteIcon(pvMuteV); pvMuteV.setVisibility(View.VISIBLE); }
             }
@@ -145,7 +160,7 @@ public class FeedController {
 
     private void syncY() {
         if (rv == null) return;
-        int y = Math.round(rv.computeVerticalScrollOffset() / act.getResources().getDisplayMetrics().density);
+        int y = Math.round(accDy / act.getResources().getDisplayMetrics().density);
         js("window._ppNfY=" + y + ";try{window._ppNfStep&&_ppNfStep(" + y + ");window._ppBttSched&&_ppBttSched()}catch(e){}");
     }
 
@@ -227,7 +242,8 @@ public class FeedController {
                 lp.topMargin = Math.round(dp(top));
                 rv.setLayoutParams(lp);
                 rv.setVisibility(View.VISIBLE);
-                js("window._ppNfOn=1;window._ppNfY=0");
+                accDy = 0;
+                js("window._ppNfOn=1;window._ppNfY=0;try{_faHide()}catch(e){}");
                 visSig = ""; rv.postDelayed(visRun, 350);
                 if (old != light && ad != null) ad.notifyDataSetChanged();
             } catch (Throwable t) { }
@@ -238,7 +254,7 @@ public class FeedController {
         act.runOnUiThread(new Runnable() { @Override public void run() {
             if (rv != null) rv.setVisibility(View.GONE);
             pvStopInternal(); visSig = "";
-            js("window._ppNfOn=0;window._ppNfY=null;try{window._ppBttSched&&_ppBttSched()}catch(e){}");
+            js("window._ppNfOn=0;window._ppNfY=null;try{window._ppBttSched&&_ppBttSched()}catch(e){};try{typeof _faResume==='function'&&_faResume()}catch(e){}");
         } });
     }
 
@@ -256,6 +272,7 @@ public class FeedController {
         rv.setAdapter(ad);
         rv.addOnScrollListener(new RecyclerView.OnScrollListener() {
             @Override public void onScrolled(RecyclerView r, int dx, int dy) {
+                accDy += dy; if (!r.canScrollVertically(-1)) accDy = 0;
                 int p = lm.findFirstVisibleItemPosition();
                 if (p < 0) return;
                 View v = lm.findViewByPosition(p);
