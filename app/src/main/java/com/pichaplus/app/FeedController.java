@@ -174,7 +174,45 @@ public class FeedController {
             }
         });
         rv.addOnItemTouchListener(new RecyclerView.SimpleOnItemTouchListener() {
-            @Override public boolean onInterceptTouchEvent(RecyclerView r, MotionEvent e) { gd.onTouchEvent(e); return false; }
+            private MotionEvent down;
+            private boolean fwd;
+            private void toWeb(MotionEvent e) {
+                MotionEvent m = MotionEvent.obtain(e);
+                m.offsetLocation(rv.getLeft() - web.getLeft(), rv.getTop() - web.getTop());
+                try { web.dispatchTouchEvent(m); } catch (Throwable t) { }
+                m.recycle();
+            }
+            @Override public boolean onInterceptTouchEvent(RecyclerView r, MotionEvent e) {
+                int a = e.getActionMasked();
+                if (a == MotionEvent.ACTION_DOWN) {
+                    if (down != null) down.recycle();
+                    down = MotionEvent.obtain(e);
+                    fwd = false;
+                    return false;
+                }
+                if (a == MotionEvent.ACTION_MOVE && down != null && !fwd) {
+                    float d = act.getResources().getDisplayMetrics().density;
+                    float dx = e.getRawX() - down.getRawX(), dy = e.getRawY() - down.getRawY();
+                    float rx = down.getRawX();
+                    float wy = down.getY() + rv.getTop() - web.getTop();
+                    boolean edge = rx < 28 * d || rx > web.getWidth() - 28 * d || wy > web.getHeight() - 90 * d;
+                    boolean horiz = !edge && Math.abs(dx) > 8 * d && Math.abs(dx) > Math.abs(dy) * 1.2f;
+                    boolean pull = !rv.canScrollVertically(-1) && dy > 8 * d && Math.abs(dy) > Math.abs(dx);
+                    if (horiz || pull) {
+                        fwd = true;
+                        toWeb(down);
+                        toWeb(e);
+                        return true;
+                    }
+                }
+                return false;
+            }
+            @Override public void onTouchEvent(RecyclerView r, MotionEvent e) {
+                if (!fwd) return;
+                toWeb(e);
+                int a = e.getActionMasked();
+                if (a == MotionEvent.ACTION_UP || a == MotionEvent.ACTION_CANCEL) fwd = false;
+            }
         });
         rv.setVisibility(View.GONE);
         ((ViewGroup) web.getParent()).addView(rv, new FrameLayout.LayoutParams(-1, 1));
