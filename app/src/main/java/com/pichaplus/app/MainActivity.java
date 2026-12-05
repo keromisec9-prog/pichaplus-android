@@ -913,7 +913,10 @@ public class MainActivity extends AppCompatActivity {
             box.addView(sk, new android.widget.FrameLayout.LayoutParams(-1, -1));
             android.widget.FrameLayout.LayoutParams lp = new android.widget.FrameLayout.LayoutParams(-1, swHhPx);
             lp.topMargin = swTopPx;
-            swHost.addView(box, swHost.indexOfChild(this) + 1, lp);
+            int swIx = swHost.indexOfChild(this);
+            android.view.View swF = swHost.findViewWithTag("ppFeedRv");
+            if (swF != null && swF.getParent() == swHost) swIx = Math.max(swIx, swHost.indexOfChild(swF));
+            swHost.addView(box, swIx + 1, lp);
             swBox = box; swImg = iv; swSk = sk; swReady = true;
             removeCallbacks(swWatch);
             swApply(swDx);
