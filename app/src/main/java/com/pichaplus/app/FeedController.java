@@ -123,7 +123,7 @@ public class FeedController {
     }
 
     private void muteIcon(ImageView m) {
-        if (m != null) m.setImageResource(pvMuted == 1 ? android.R.drawable.ic_lock_silent_mode : android.R.drawable.ic_lock_silent_mode_off);
+        if (m != null) m.setImageResource(pvMuted == 1 ? R.drawable.ic_mp_vol_off : R.drawable.ic_mp_vol_on);
     }
 
     private void pvBuild() {
