@@ -41,6 +41,7 @@ public class FeedController {
     private volatile float posOff = 0f;
     private long lastSync = 0, lastVis = 0;
     private float accDy = 0f;
+    private int px(float v) { return Math.round(dp(v)); }
     private int headPx = 0;
     private FrameLayout hdrBox;
     private ImageView hdrImg;
@@ -503,9 +504,41 @@ public class FeedController {
             dots.setPadding(Math.round(dp(10)), Math.round(dp(4)), Math.round(dp(2)), Math.round(dp(4)));
             if (sb("dots", true)) row.addView(dots);
             root.addView(row, new LinearLayout.LayoutParams(-1, -2));
+            LinearLayout fpb = new LinearLayout(act);
+            fpb.setOrientation(LinearLayout.VERTICAL);
+            fpb.setVisibility(View.GONE);
+            fpb.setPadding(0, px(22), 0, 0);
+            LinearLayout fph = new LinearLayout(act);
+            fph.setGravity(Gravity.CENTER_VERTICAL);
+            TextView fpt = new TextView(act);
+            fpt.setText("Featured Profiles");
+            fpt.setTypeface(Typeface.DEFAULT_BOLD);
+            fpt.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15);
+            fph.addView(fpt);
+            TextView fpg = new TextView(act);
+            fpg.setText("SPONSORED");
+            fpg.setTextSize(TypedValue.COMPLEX_UNIT_SP, 8);
+            fpg.setTextColor(0x66AAAAAA);
+            fpg.setPadding(px(4), 0, px(4), 0);
+            GradientDrawable fgb = new GradientDrawable();
+            fgb.setCornerRadius(dp(4)); fgb.setStroke(1, 0x30AAAAAA);
+            fpg.setBackground(fgb);
+            LinearLayout.LayoutParams fgl = new LinearLayout.LayoutParams(-2, -2);
+            fgl.leftMargin = px(8);
+            fph.addView(fpg, fgl);
+            fpb.addView(fph);
+            android.widget.HorizontalScrollView fps = new android.widget.HorizontalScrollView(act);
+            fps.setHorizontalScrollBarEnabled(false);
+            fps.setOverScrollMode(View.OVER_SCROLL_NEVER);
+            LinearLayout fpl = new LinearLayout(act);
+            fps.addView(fpl, new FrameLayout.LayoutParams(-2, -2));
+            LinearLayout.LayoutParams fsl = new LinearLayout.LayoutParams(-1, -2);
+            fsl.topMargin = px(8);
+            fpb.addView(fps, fsl);
+            root.addView(fpb, new LinearLayout.LayoutParams(-1, -2));
 
             final VH h = new VH(root);
-            h.thumb = th; h.av = av; h.badge = badge; h.title = title; h.meta = meta; h.dots = dots; h.prog = prog; h.tex = tex; h.mute = mu; h.boxW = w; h.avImg = avi;
+            h.thumb = th; h.av = av; h.badge = badge; h.title = title; h.meta = meta; h.dots = dots; h.fpb = fpb; h.fpl = fpl; h.prog = prog; h.tex = tex; h.mute = mu; h.boxW = w; h.avImg = avi;
             View.OnClickListener open = new View.OnClickListener() {
                 @Override public void onClick(View v) { int p = h.getAdapterPosition(); if (p >= 0) js("window._ppNf&&_ppNf.tap(" + p + ",0)"); }
             };
@@ -539,6 +572,7 @@ public class FeedController {
             h.prog.setVisibility(sb("progress", true) && it.pct > 0 ? View.VISIBLE : View.GONE);
             h.thumb.setColorFilter(it.locked ? new LightingColorFilter(0xFF666666, 0) : null);
             if (it.img.length() > 0) Glide.with(h.thumb).load(it.img).override(h.boxW, Math.round(h.boxW * sf("ratio", 0.5625f))).centerCrop().diskCacheStrategy(com.bumptech.glide.load.engine.DiskCacheStrategy.RESOURCE).into(h.thumb); else Glide.with(h.thumb).clear(h.thumb);
+            bindFp(h, it, fg);
             if (pos >= rows.size() - 3) {
                 long n = System.currentTimeMillis();
                 if (n - lastMore > 1500) { lastMore = n; js("window._ppNf&&_ppNf.more()"); }
@@ -546,6 +580,125 @@ public class FeedController {
         }
 
         @Override public void onViewRecycled(VH h) { if (h.tex != null && h.tex == pvTex) pvStopInternal(); }
+
+        private void bindFp(VH h, Row it, int fg) {
+            if (h.fpb == null) return;
+            if (it.fp == null || it.fp.length() == 0) { h.fpb.setVisibility(View.GONE); return; }
+            h.fpb.setVisibility(View.VISIBLE);
+            ((TextView) ((LinearLayout) h.fpb.getChildAt(0)).getChildAt(0)).setTextColor(fg);
+            h.fpl.removeAllViews();
+            int cw = Math.round((h.boxW - dp(30)) / 3.5f);
+            for (int i = 0; i < it.fp.length(); i++) {
+                JSONObject p = it.fp.optJSONObject(i);
+                if (p == null) continue;
+                final String u = p.optString("u");
+                String nm = p.optString("n");
+                LinearLayout c = new LinearLayout(act);
+                c.setOrientation(LinearLayout.VERTICAL);
+                c.setGravity(Gravity.CENTER_HORIZONTAL);
+                c.setPadding(px(6), px(12), px(6), px(9));
+                GradientDrawable cb = new GradientDrawable();
+                cb.setColor(light ? 0xFFFFFFFF : 0xFF161616);
+                cb.setCornerRadius(dp(14));
+                cb.setStroke(Math.max(1, px(0.5f)), light ? 0x26000000 : 0x1FFFFFFF);
+                c.setBackground(cb);
+                FrameLayout af = new FrameLayout(act);
+                af.setPadding(px(2), px(2), px(2), px(2));
+                GradientDrawable ring = new GradientDrawable();
+                ring.setShape(GradientDrawable.OVAL);
+                ring.setColor(0xFF2A2A2A);
+                ring.setStroke(px(2), 0xFFEEB32A);
+                af.setBackground(ring);
+                TextView ai0 = new TextView(act);
+                ai0.setText(nm.length() > 0 ? nm.substring(0, 1).toUpperCase() : "");
+                ai0.setGravity(Gravity.CENTER);
+                ai0.setTextColor(0xFFFFFFFF);
+                ai0.setTypeface(Typeface.DEFAULT_BOLD);
+                ai0.setTextSize(TypedValue.COMPLEX_UNIT_SP, 22);
+                af.addView(ai0, new FrameLayout.LayoutParams(-1, -1));
+                String au = p.optString("a");
+                if (au.length() > 0) {
+                    ImageView ai = new ImageView(act);
+                    ai.setScaleType(ImageView.ScaleType.CENTER_CROP);
+                    ai.setOutlineProvider(new ViewOutlineProvider() { @Override public void getOutline(View v, Outline o) { o.setOval(0, 0, v.getWidth(), v.getHeight()); } });
+                    ai.setClipToOutline(true);
+                    af.addView(ai, new FrameLayout.LayoutParams(-1, -1));
+                    Glide.with(ai).load(au).override(px(116), px(116)).centerCrop().into(ai);
+                }
+                c.addView(af, new LinearLayout.LayoutParams(px(58), px(58)));
+                LinearLayout nr = new LinearLayout(act);
+                nr.setGravity(Gravity.CENTER_VERTICAL);
+                TextView nt = new TextView(act);
+                nt.setText(nm);
+                nt.setTextColor(fg);
+                nt.setTypeface(Typeface.DEFAULT_BOLD);
+                nt.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15);
+                nt.setSingleLine(true);
+                nt.setEllipsize(TextUtils.TruncateAt.END);
+                nt.setMaxWidth(cw - px(36));
+                nr.addView(nt);
+                if (p.optInt("v") == 1) {
+                    TextView tk = new TextView(act);
+                    tk.setText("\u2713");
+                    tk.setTextColor(0xFFFFFFFF);
+                    tk.setTextSize(TypedValue.COMPLEX_UNIT_SP, 9);
+                    tk.setGravity(Gravity.CENTER);
+                    GradientDrawable tg = new GradientDrawable();
+                    tg.setShape(GradientDrawable.OVAL);
+                    tg.setColor(0xFF1D9BF0);
+                    tk.setBackground(tg);
+                    LinearLayout.LayoutParams tl = new LinearLayout.LayoutParams(px(15), px(15));
+                    tl.leftMargin = px(5);
+                    nr.addView(tk, tl);
+                }
+                LinearLayout.LayoutParams nrl = new LinearLayout.LayoutParams(-2, -2);
+                nrl.topMargin = px(8);
+                c.addView(nr, nrl);
+                int tc = p.optInt("t");
+                String[] lines = new String[] { tc + (tc == 1 ? " title" : " titles"), p.optString("fl") };
+                for (int k = 0; k < 2; k++) {
+                    if (lines[k].length() == 0) continue;
+                    TextView ct = new TextView(act);
+                    ct.setText(lines[k]);
+                    ct.setTextColor(light ? 0xFF111111 : 0xFFCFCFCF);
+                    ct.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
+                    ct.setSingleLine(true);
+                    LinearLayout.LayoutParams ctl = new LinearLayout.LayoutParams(-2, -2);
+                    ctl.topMargin = px(2);
+                    c.addView(ct, ctl);
+                }
+                if (p.optInt("s") != 1) {
+                    final TextView fb = new TextView(act);
+                    fb.setGravity(Gravity.CENTER);
+                    fb.setTypeface(Typeface.DEFAULT_BOLD);
+                    fb.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
+                    final boolean[] on = new boolean[] { p.optInt("d") == 1 };
+                    final Runnable paint = new Runnable() { @Override public void run() {
+                        GradientDrawable fbg = new GradientDrawable();
+                        fbg.setCornerRadius(dp(8));
+                        fbg.setColor(0x59000000);
+                        fbg.setStroke(px(1), on[0] ? 0x4DFFFFFF : 0xFFEEB32A);
+                        fb.setTextColor(on[0] ? 0xFFCCCCCC : 0xFFEEB32A);
+                        fb.setText(on[0] ? "Following" : "Follow");
+                        fb.setBackground(fbg);
+                    } };
+                    paint.run();
+                    fb.setOnClickListener(new View.OnClickListener() { @Override public void onClick(View v) {
+                        on[0] = !on[0]; paint.run();
+                        js("window._ppNf&&_ppNf.fp(" + JSONObject.quote(u) + ",1)");
+                    } });
+                    LinearLayout.LayoutParams fl = new LinearLayout.LayoutParams(-1, px(32));
+                    fl.topMargin = px(8);
+                    c.addView(fb, fl);
+                }
+                c.setOnClickListener(new View.OnClickListener() { @Override public void onClick(View v) {
+                    js("window._ppNf&&_ppNf.fp(" + JSONObject.quote(u) + ",0)");
+                } });
+                LinearLayout.LayoutParams cp = new LinearLayout.LayoutParams(cw, -2);
+                cp.rightMargin = px(10);
+                h.fpl.addView(c, cp);
+            }
+        }
 
         @Override public int getItemCount() { return rows.size(); }
     }
