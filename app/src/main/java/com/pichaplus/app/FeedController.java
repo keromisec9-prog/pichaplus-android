@@ -44,6 +44,7 @@ public class FeedController {
     private int px(float v) { return Math.round(dp(v)); }
     private int headPx = 0;
     private int lastSc = -1;
+    private int bgCol = 0xFF0F0F0F;
     private FrameLayout hdrBox;
     private ImageView hdrImg;
     private final Runnable snapRun = new Runnable() { @Override public void run() { if (rv != null && rv.getVisibility() == View.VISIBLE) snapHead(); } };
@@ -270,9 +271,9 @@ public class FeedController {
         act.runOnUiThread(new Runnable() { @Override public void run() {
             try {
                 if (rv == null) build();
-                boolean old = light;
+                boolean old = light; int oldBg = bgCol;
                 light = ((Color.red(color) * 299 + Color.green(color) * 587 + Color.blue(color) * 114) / 1000) > 140;
-                rv.setBackgroundColor(headPx > 0 ? 0 : color);
+                bgCol = color; rv.setBackgroundColor(headPx > 0 ? 0 : color);
                 rv.setPadding(0, headPx, 0, Math.round(dp(8)));
                 FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(-1, Math.round(dp(h)));
                 lp.topMargin = Math.round(dp(top));
@@ -283,7 +284,7 @@ public class FeedController {
                 lastSc = -1;
                 js("window._ppNfOn=1;window._ppNfY=0;try{_faHide()}catch(e){}");
                 visSig = ""; rv.postDelayed(visRun, 350);
-                if (old != light && ad != null) ad.notifyDataSetChanged();
+                if ((old != light || oldBg != color) && ad != null) ad.notifyDataSetChanged();
             } catch (Throwable t) { }
         } });
     }
@@ -575,6 +576,7 @@ public class FeedController {
             if (h.tex != pvTex) { h.tex.setAlpha(0f); h.mute.setVisibility(View.GONE); }
             int fg = light ? 0xFF111111 : 0xFFFFFFFF;
             int sub = light ? 0xFF555555 : 0xFF9A9A9A;
+            h.itemView.setBackgroundColor(bgCol);
             h.title.setTextColor(fg);
             h.dots.setTextColor(fg);
             h.meta.setTextColor(sub);
@@ -632,7 +634,7 @@ public class FeedController {
                 ai0.setGravity(Gravity.CENTER);
                 ai0.setTextColor(0xFFFFFFFF);
                 ai0.setTypeface(Typeface.DEFAULT_BOLD);
-                ai0.setTextSize(TypedValue.COMPLEX_UNIT_SP, 22);
+                ai0.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 22);
                 af.addView(ai0, new FrameLayout.LayoutParams(-1, -1));
                 String au = p.optString("a");
                 if (au.length() > 0) {
@@ -650,7 +652,7 @@ public class FeedController {
                 nt.setText(nm);
                 nt.setTextColor(fg);
                 nt.setTypeface(Typeface.DEFAULT_BOLD);
-                nt.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15);
+                nt.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 12);
                 nt.setSingleLine(true);
                 nt.setEllipsize(TextUtils.TruncateAt.END);
                 nt.setMaxWidth(cw - px(36));
@@ -659,13 +661,13 @@ public class FeedController {
                     TextView tk = new TextView(act);
                     tk.setText("\u2713");
                     tk.setTextColor(0xFFFFFFFF);
-                    tk.setTextSize(TypedValue.COMPLEX_UNIT_SP, 9);
+                    tk.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 8);
                     tk.setGravity(Gravity.CENTER);
                     GradientDrawable tg = new GradientDrawable();
                     tg.setShape(GradientDrawable.OVAL);
                     tg.setColor(0xFF1D9BF0);
                     tk.setBackground(tg);
-                    LinearLayout.LayoutParams tl = new LinearLayout.LayoutParams(px(15), px(15));
+                    LinearLayout.LayoutParams tl = new LinearLayout.LayoutParams(px(13), px(13));
                     tl.leftMargin = px(5);
                     nr.addView(tk, tl);
                 }
@@ -678,18 +680,20 @@ public class FeedController {
                     if (lines[k].length() == 0) continue;
                     TextView ct = new TextView(act);
                     ct.setText(lines[k]);
-                    ct.setTextColor(light ? 0xFF111111 : 0xFFCFCFCF);
-                    ct.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
+                    ct.setTextColor(light ? 0xFF111111 : 0xFF9A9A9A);
+                    ct.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 10.5f);
                     ct.setSingleLine(true);
                     LinearLayout.LayoutParams ctl = new LinearLayout.LayoutParams(-2, -2);
-                    ctl.topMargin = px(2);
+                    ctl.topMargin = px(1);
                     c.addView(ct, ctl);
                 }
                 if (p.optInt("s") != 1) {
                     final TextView fb = new TextView(act);
                     fb.setGravity(Gravity.CENTER);
+                    fb.setIncludeFontPadding(false);
+                    fb.setPadding(0, px(5), 0, px(5));
                     fb.setTypeface(Typeface.DEFAULT_BOLD);
-                    fb.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
+                    fb.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 11);
                     final boolean[] on = new boolean[] { p.optInt("d") == 1 };
                     final Runnable paint = new Runnable() { @Override public void run() {
                         GradientDrawable fbg = new GradientDrawable();
@@ -705,8 +709,8 @@ public class FeedController {
                         on[0] = !on[0]; paint.run();
                         js("window._ppNf&&_ppNf.fp(" + JSONObject.quote(u) + ",1)");
                     } });
-                    LinearLayout.LayoutParams fl = new LinearLayout.LayoutParams(-1, px(32));
-                    fl.topMargin = px(8);
+                    LinearLayout.LayoutParams fl = new LinearLayout.LayoutParams(-1, -2);
+                    fl.topMargin = px(7);
                     c.addView(fb, fl);
                 }
                 c.setOnClickListener(new View.OnClickListener() { @Override public void onClick(View v) {
