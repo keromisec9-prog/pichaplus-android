@@ -41,6 +41,37 @@ public class FeedController {
     private volatile float posOff = 0f;
     private long lastSync = 0, lastVis = 0;
     private float accDy = 0f;
+    private int headPx = 0;
+    private FrameLayout hdrBox;
+    private ImageView hdrImg;
+    private final Runnable snapRun = new Runnable() { @Override public void run() { if (rv != null && rv.getVisibility() == View.VISIBLE) snapHead(); } };
+    @JavascriptInterface public void head(final int h) { headPx = Math.round(dp(h)); }
+    private void snapHead() {
+        try {
+            if (rv == null || headPx <= 0 || web.getWidth() <= 0) { if (hdrBox != null) hdrBox.setVisibility(View.GONE); return; }
+            FrameLayout.LayoutParams lp = (FrameLayout.LayoutParams) rv.getLayoutParams();
+            android.graphics.Bitmap b = android.graphics.Bitmap.createBitmap(web.getWidth(), headPx, android.graphics.Bitmap.Config.ARGB_8888);
+            android.graphics.Canvas c = new android.graphics.Canvas(b);
+            c.translate(0, -(lp.topMargin - web.getTop()));
+            web.draw(c);
+            ViewGroup par = (ViewGroup) web.getParent();
+            if (hdrBox == null) {
+                hdrBox = new FrameLayout(act);
+                hdrBox.setTag("ppFeedHd");
+                hdrImg = new ImageView(act);
+                hdrImg.setScaleType(ImageView.ScaleType.FIT_XY);
+                hdrBox.addView(hdrImg, new FrameLayout.LayoutParams(-1, headPx));
+                par.addView(hdrBox, par.indexOfChild(rv) + 1, new FrameLayout.LayoutParams(-1, headPx));
+            }
+            FrameLayout.LayoutParams hl = (FrameLayout.LayoutParams) hdrBox.getLayoutParams();
+            hl.topMargin = lp.topMargin; hl.height = headPx;
+            hdrBox.setLayoutParams(hl);
+            ViewGroup.LayoutParams il = hdrImg.getLayoutParams(); il.height = headPx; hdrImg.setLayoutParams(il);
+            hdrImg.setImageBitmap(b);
+            hdrImg.setTranslationY(-Math.min(Math.max(accDy, 0f), (float) headPx));
+            hdrBox.setVisibility(View.VISIBLE);
+        } catch (Throwable t) { if (hdrBox != null) hdrBox.setVisibility(View.GONE); }
+    }
     private void fitTex() {
         try {
             if (pv == null || pvTex == null) return;
@@ -217,7 +248,7 @@ public class FeedController {
         act.runOnUiThread(new Runnable() { @Override public void run() {
             try {
                 if (rv == null) build();
-                if (mode == 0) { pvStopInternal(); visSig = ""; js("window._ppNfPrev&&_ppNfPrev.reset()"); }
+                if (mode == 0) { pvStopInternal(); visSig = ""; js("window._ppNfPrev&&_ppNfPrev.reset()"); rv.removeCallbacks(snapRun); rv.postDelayed(snapRun, 600); }
                 rv.postDelayed(visRun, 400);
                 if (mode == 0) {
                     rows.clear(); rows.addAll(n); ad.notifyDataSetChanged();
@@ -238,11 +269,13 @@ public class FeedController {
                 boolean old = light;
                 light = ((Color.red(color) * 299 + Color.green(color) * 587 + Color.blue(color) * 114) / 1000) > 140;
                 rv.setBackgroundColor(color);
+                rv.setPadding(0, headPx, 0, Math.round(dp(8)));
                 FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(-1, Math.round(dp(h)));
                 lp.topMargin = Math.round(dp(top));
                 rv.setLayoutParams(lp);
                 rv.setVisibility(View.VISIBLE);
                 accDy = 0;
+                snapHead();
                 js("window._ppNfOn=1;window._ppNfY=0;try{_faHide()}catch(e){}");
                 visSig = ""; rv.postDelayed(visRun, 350);
                 if (old != light && ad != null) ad.notifyDataSetChanged();
@@ -253,6 +286,7 @@ public class FeedController {
     @JavascriptInterface public void hide() {
         act.runOnUiThread(new Runnable() { @Override public void run() {
             if (rv != null) rv.setVisibility(View.GONE);
+            if (hdrBox != null) hdrBox.setVisibility(View.GONE);
             pvStopInternal(); visSig = "";
             js("window._ppNfOn=0;window._ppNfY=null;try{window._ppBttSched&&_ppBttSched()}catch(e){};try{typeof _faResume==='function'&&_faResume()}catch(e){}");
         } });
@@ -274,11 +308,12 @@ public class FeedController {
         rv.addOnScrollListener(new RecyclerView.OnScrollListener() {
             @Override public void onScrolled(RecyclerView r, int dx, int dy) {
                 accDy += dy; if (!r.canScrollVertically(-1)) accDy = 0;
+                if (hdrImg != null) hdrImg.setTranslationY(-Math.min(Math.max(accDy, 0f), (float) headPx));
                 int p = lm.findFirstVisibleItemPosition();
                 if (p < 0) return;
                 View v = lm.findViewByPosition(p);
                 posIdx = p;
-                posOff = v == null ? 0f : -v.getTop() / act.getResources().getDisplayMetrics().density;
+                posOff = v == null ? 0f : (headPx - v.getTop()) / act.getResources().getDisplayMetrics().density;
                 long n = android.os.SystemClock.uptimeMillis();
                 if (n - lastSync > 120) { lastSync = n; syncY(); }
                 if (n - lastVis > 250) { lastVis = n; reportVis(); }
