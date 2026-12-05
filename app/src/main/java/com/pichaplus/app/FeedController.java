@@ -43,11 +43,14 @@ public class FeedController {
     private float accDy = 0f;
     private int px(float v) { return Math.round(dp(v)); }
     private int headPx = 0;
+    private int lastSc = -1;
     private FrameLayout hdrBox;
     private ImageView hdrImg;
     private final Runnable snapRun = new Runnable() { @Override public void run() { if (rv != null && rv.getVisibility() == View.VISIBLE) snapHead(); } };
     @JavascriptInterface public void head(final int h) { headPx = Math.round(dp(h)); }
     private void snapHead() {
+        if (hdrBox != null) hdrBox.setVisibility(View.GONE);
+        if (true) return;
         try {
             if (rv == null || headPx <= 0 || web.getWidth() <= 0) { if (hdrBox != null) hdrBox.setVisibility(View.GONE); return; }
             FrameLayout.LayoutParams lp = (FrameLayout.LayoutParams) rv.getLayoutParams();
@@ -253,7 +256,7 @@ public class FeedController {
                 rv.postDelayed(visRun, 400);
                 if (mode == 0) {
                     rows.clear(); rows.addAll(n); ad.notifyDataSetChanged();
-                    rv.scrollToPosition(0); posIdx = 0; posOff = 0f;
+                    rv.scrollToPosition(0); posIdx = 0; posOff = 0f; accDy = 0f; lastSc = -1; js("window._ppNfSc&&_ppNfSc(0)");
                 } else if (mode == 1) {
                     int s = rows.size(); rows.addAll(n); ad.notifyItemRangeInserted(s, n.size());
                 } else if (n.size() == rows.size()) {
@@ -269,7 +272,7 @@ public class FeedController {
                 if (rv == null) build();
                 boolean old = light;
                 light = ((Color.red(color) * 299 + Color.green(color) * 587 + Color.blue(color) * 114) / 1000) > 140;
-                rv.setBackgroundColor(color);
+                rv.setBackgroundColor(headPx > 0 ? 0 : color);
                 rv.setPadding(0, headPx, 0, Math.round(dp(8)));
                 FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(-1, Math.round(dp(h)));
                 lp.topMargin = Math.round(dp(top));
@@ -277,6 +280,7 @@ public class FeedController {
                 rv.setVisibility(View.VISIBLE);
                 accDy = 0;
                 snapHead();
+                lastSc = -1;
                 js("window._ppNfOn=1;window._ppNfY=0;try{_faHide()}catch(e){}");
                 visSig = ""; rv.postDelayed(visRun, 350);
                 if (old != light && ad != null) ad.notifyDataSetChanged();
@@ -310,6 +314,10 @@ public class FeedController {
             @Override public void onScrolled(RecyclerView r, int dx, int dy) {
                 accDy += dy; if (!r.canScrollVertically(-1)) accDy = 0;
                 if (hdrImg != null) hdrImg.setTranslationY(-Math.min(Math.max(accDy, 0f), (float) headPx));
+                if (headPx > 0) {
+                    int t = Math.round(Math.min(Math.max(accDy, 0f), (float) headPx) / act.getResources().getDisplayMetrics().density);
+                    if (t != lastSc) { lastSc = t; js("window._ppNfSc&&_ppNfSc(" + t + ")"); }
+                }
                 int p = lm.findFirstVisibleItemPosition();
                 if (p < 0) return;
                 View v = lm.findViewByPosition(p);
@@ -349,7 +357,8 @@ public class FeedController {
                     if (down != null) down.recycle();
                     down = MotionEvent.obtain(e);
                     fwd = false;
-                    hdr = headPx > 0 && e.getY() < headPx - Math.max(accDy, 0f);
+                    hdr = headPx > 0 && e.getY() < headPx - Math.min(Math.max(accDy, 0f), (float) headPx);
+                    if (hdr) { fwd = true; toWeb(e); return true; }
                     skipFwd = false;
                     View cv = r.findChildViewUnder(e.getX(), e.getY());
                     if (cv != null) {
@@ -703,7 +712,7 @@ public class FeedController {
                 c.setOnClickListener(new View.OnClickListener() { @Override public void onClick(View v) {
                     js("window._ppNf&&_ppNf.fp(" + JSONObject.quote(u) + ",0)");
                 } });
-                LinearLayout.LayoutParams cp = new LinearLayout.LayoutParams(cw, -2);
+                LinearLayout.LayoutParams cp = new LinearLayout.LayoutParams(cw, -1);
                 cp.rightMargin = px(10);
                 h.fpl.addView(c, cp);
             }
