@@ -122,7 +122,7 @@ public class NativeShortsView extends FrameLayout {
 
     // ---------------- gift sheet (native, drawn over the live video) ----------------
     private static final String[][] GIFTS = {
-        {"g1", "Cheer", "5", "\uD83C\uDF89"}, {"g2", "Clap", "10", "\uD83D\uDC4F"}, {"g3", "Popcorn", "25", "\uD83C\uDF7F"}, {"g4", "Star", "50", "\u2B50"},
+        {"g1", "Cheer", "10", "\uD83C\uDF89"}, {"g2", "Clap", "20", "\uD83D\uDC4F"}, {"g3", "Popcorn", "25", "\uD83C\uDF7F"}, {"g4", "Star", "50", "\u2B50"},
         {"g5", "Crown", "100", "\uD83D\uDC51"}, {"g6", "Trophy", "250", "\uD83C\uDFC6"}, {"g7", "Rocket", "500", "\uD83D\uDE80"}, {"g8", "Diamond", "1000", "\uD83D\uDC8E"}};
     private FrameLayout giftOv;
     private TextView giftBal, giftErr, giftSend;
