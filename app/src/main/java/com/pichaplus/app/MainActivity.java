@@ -400,6 +400,7 @@ public class MainActivity extends AppCompatActivity {
         webView.addJavascriptInterface(new PichaJSBridge(), "PichaApp");
         ppShorts = new ShortsController(this, webView);
         webView.addJavascriptInterface(ppShorts, "PichaShorts");
+        webView.addJavascriptInterface(new FeedController(this, webView), "PichaFeed");
         CastHelper dlnaCast = new CastHelper(this, webView);
         webView.addJavascriptInterface(dlnaCast, "PichaChromecast");
         if (castButton != null) dlnaCast.attach(castButton);
