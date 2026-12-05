@@ -39,7 +39,109 @@ public class FeedController {
     private long lastMore = 0;
     private volatile int posIdx = 0;
     private volatile float posOff = 0f;
-    private long lastSync = 0;
+    private long lastSync = 0, lastVis = 0;
+    private String visSig = "";
+    private androidx.media3.exoplayer.ExoPlayer pv;
+    private android.view.TextureView pvTex;
+    private ImageView pvMuteV;
+    private int pvPos = -1, pvMuted = 1;
+    private final Runnable visRun = new Runnable() { @Override public void run() { reportVis(); } };
+
+    private void reportVis() {
+        if (rv == null || rv.getVisibility() != View.VISIBLE) return;
+        StringBuilder sb = new StringBuilder("["), sg = new StringBuilder();
+        int a = lm.findFirstVisibleItemPosition(), z = lm.findLastVisibleItemPosition();
+        android.graphics.Rect r = new android.graphics.Rect();
+        for (int p = a; p >= 0 && p <= z; p++) {
+            View v = lm.findViewByPosition(p);
+            if (!(v instanceof ViewGroup)) continue;
+            View box = ((ViewGroup) v).getChildAt(0);
+            int h = box.getHeight();
+            if (h <= 0 || !box.getGlobalVisibleRect(r)) continue;
+            float ratio = Math.min(1f, r.height() / (float) h);
+            float q = ratio >= 0.99f ? 1f : ratio >= 0.75f ? 0.75f : ratio >= 0.6f ? 0.6f : ratio >= 0.5f ? 0.5f : ratio >= 0.25f ? 0.25f : 0f;
+            if (q <= 0f) continue;
+            if (sb.length() > 1) sb.append(',');
+            sb.append('[').append(p).append(',').append(q).append(']');
+            sg.append(p).append(':').append(q).append(';');
+        }
+        sb.append(']');
+        String sig = sg.toString();
+        if (sig.equals(visSig)) return;
+        visSig = sig;
+        js("window._ppNfPrev&&_ppNfPrev.vis(" + sb + ")");
+    }
+
+    private void muteIcon(ImageView m) {
+        if (m != null) m.setImageResource(pvMuted == 1 ? android.R.drawable.ic_lock_silent_mode : android.R.drawable.ic_lock_silent_mode_off);
+    }
+
+    private void pvBuild() {
+        androidx.media3.exoplayer.DefaultLoadControl lc = new androidx.media3.exoplayer.DefaultLoadControl.Builder().setBufferDurationsMs(2000, 8000, 300, 800).build();
+        pv = new androidx.media3.exoplayer.ExoPlayer.Builder(act)
+            .setMediaSourceFactory(new androidx.media3.exoplayer.source.DefaultMediaSourceFactory(NetFactory.getCached(act.getApplicationContext())))
+            .setLoadControl(lc).build();
+        pv.addListener(new androidx.media3.common.Player.Listener() {
+            @Override public void onRenderedFirstFrame() {
+                if (pvTex != null) pvTex.animate().alpha(1f).setDuration(400).start();
+                if (pvMuteV != null) { muteIcon(pvMuteV); pvMuteV.setVisibility(View.VISIBLE); }
+            }
+            @Override public void onPlaybackStateChanged(int st) {
+                if (st == androidx.media3.common.Player.STATE_ENDED && pvPos >= 0) js("window._ppNfPrev&&_ppNfPrev.ended(" + pvPos + ")");
+            }
+            @Override public void onPlayerError(androidx.media3.common.PlaybackException e) {
+                if (pvPos >= 0) js("window._ppNfPrev&&_ppNfPrev.err(" + pvPos + ")");
+            }
+        });
+    }
+
+    private void pvStopInternal() {
+        pvPos = -1;
+        if (pv != null) {
+            try { pv.stop(); pv.clearMediaItems(); if (pvTex != null) pv.clearVideoTextureView(pvTex); } catch (Throwable t) { }
+        }
+        if (pvTex != null) { pvTex.animate().cancel(); pvTex.setAlpha(0f); }
+        if (pvMuteV != null) pvMuteV.setVisibility(View.GONE);
+        pvTex = null; pvMuteV = null;
+    }
+
+    @JavascriptInterface public void pvPlay(final int pos, final String url, final int muted) {
+        act.runOnUiThread(new Runnable() { @Override public void run() {
+            try {
+                if (rv == null) return;
+                RecyclerView.ViewHolder vh = rv.findViewHolderForAdapterPosition(pos);
+                if (!(vh instanceof VH)) { js("window._ppNfPrev&&_ppNfPrev.miss()"); return; }
+                VH h = (VH) vh;
+                pvStopInternal();
+                if (pv == null) pvBuild();
+                pvPos = pos; pvTex = h.tex; pvMuteV = h.mute; pvMuted = muted;
+                pv.setVolume(muted == 1 ? 0f : 1f);
+                pv.setVideoTextureView(h.tex);
+                int hs = url.indexOf('#');
+                pv.setMediaItem(androidx.media3.common.MediaItem.fromUri(hs >= 0 ? url.substring(0, hs) : url));
+                pv.prepare();
+                pv.setPlayWhenReady(true);
+            } catch (Throwable t) { js("window._ppNfPrev&&_ppNfPrev.err(" + pos + ")"); }
+        } });
+    }
+
+    @JavascriptInterface public void pvStop() {
+        act.runOnUiThread(new Runnable() { @Override public void run() { pvStopInternal(); } });
+    }
+
+    @JavascriptInterface public void pvMute(final int m) {
+        act.runOnUiThread(new Runnable() { @Override public void run() {
+            pvMuted = m;
+            if (pv != null) pv.setVolume(m == 1 ? 0f : 1f);
+            muteIcon(pvMuteV);
+        } });
+    }
+
+    @JavascriptInterface public void pvReplay() {
+        act.runOnUiThread(new Runnable() { @Override public void run() {
+            if (pv != null && pvPos >= 0) { pv.seekTo(0); pv.play(); }
+        } });
+    }
 
     private void syncY() {
         if (rv == null) return;
@@ -100,6 +202,8 @@ public class FeedController {
         act.runOnUiThread(new Runnable() { @Override public void run() {
             try {
                 if (rv == null) build();
+                if (mode == 0) { pvStopInternal(); visSig = ""; js("window._ppNfPrev&&_ppNfPrev.reset()"); }
+                rv.postDelayed(visRun, 400);
                 if (mode == 0) {
                     rows.clear(); rows.addAll(n); ad.notifyDataSetChanged();
                     rv.scrollToPosition(0); posIdx = 0; posOff = 0f;
@@ -124,6 +228,7 @@ public class FeedController {
                 rv.setLayoutParams(lp);
                 rv.setVisibility(View.VISIBLE);
                 js("window._ppNfOn=1;window._ppNfY=0");
+                visSig = ""; rv.postDelayed(visRun, 350);
                 if (old != light && ad != null) ad.notifyDataSetChanged();
             } catch (Throwable t) { }
         } });
@@ -132,6 +237,7 @@ public class FeedController {
     @JavascriptInterface public void hide() {
         act.runOnUiThread(new Runnable() { @Override public void run() {
             if (rv != null) rv.setVisibility(View.GONE);
+            pvStopInternal(); visSig = "";
             js("window._ppNfOn=0;window._ppNfY=null;try{window._ppBttSched&&_ppBttSched()}catch(e){}");
         } });
     }
@@ -157,9 +263,10 @@ public class FeedController {
                 posOff = v == null ? 0f : -v.getTop() / act.getResources().getDisplayMetrics().density;
                 long n = android.os.SystemClock.uptimeMillis();
                 if (n - lastSync > 80) { lastSync = n; syncY(); }
+                if (n - lastVis > 100) { lastVis = n; reportVis(); }
             }
             @Override public void onScrollStateChanged(RecyclerView r, int st) {
-                if (st == RecyclerView.SCROLL_STATE_IDLE) syncY();
+                if (st == RecyclerView.SCROLL_STATE_IDLE) { syncY(); reportVis(); }
             }
         });
         final GestureDetector gd = new GestureDetector(act, new GestureDetector.SimpleOnGestureListener() {
@@ -222,6 +329,8 @@ public class FeedController {
         ImageView thumb;
         TextView av, badge, title, meta, dots;
         View prog;
+        android.view.TextureView tex;
+        ImageView mute;
         int boxW;
         VH(View v) { super(v); }
     }
@@ -247,6 +356,9 @@ public class FeedController {
             ImageView th = new ImageView(act);
             th.setScaleType(ImageView.ScaleType.CENTER_CROP);
             box.addView(th, new FrameLayout.LayoutParams(-1, -1));
+            final android.view.TextureView tex = new android.view.TextureView(act);
+            tex.setAlpha(0f);
+            box.addView(tex, new FrameLayout.LayoutParams(-1, -1));
             TextView badge = new TextView(act);
             badge.setTextColor(0xFFFFFFFF);
             badge.setTextSize(TypedValue.COMPLEX_UNIT_SP, sf("badgeSp", 12));
@@ -262,6 +374,19 @@ public class FeedController {
             View prog = new View(act);
             prog.setBackgroundColor(sc("progColor", 0xFFE0B22C));
             box.addView(prog, new FrameLayout.LayoutParams(0, Math.round(dp(3)), Gravity.BOTTOM | Gravity.START));
+            final ImageView mu = new ImageView(act);
+            int mp = Math.round(dp(5));
+            mu.setPadding(mp, mp, mp, mp);
+            GradientDrawable mb = new GradientDrawable();
+            mb.setShape(GradientDrawable.OVAL);
+            mb.setColor(0x99000000);
+            mu.setBackground(mb);
+            mu.setColorFilter(0xFFFFFFFF);
+            mu.setVisibility(View.GONE);
+            mu.setOnClickListener(new View.OnClickListener() { @Override public void onClick(View v) { js("window._ppNfPrev&&_ppNfPrev.mute()"); } });
+            FrameLayout.LayoutParams mlp = new FrameLayout.LayoutParams(Math.round(dp(29)), Math.round(dp(29)), Gravity.TOP | Gravity.END);
+            mlp.setMargins(0, Math.round(dp(8)), Math.round(dp(6)), 0);
+            box.addView(mu, mlp);
             root.addView(box, new LinearLayout.LayoutParams(-1, Math.round(w * sf("ratio", 0.5625f))));
 
             LinearLayout row = new LinearLayout(act);
@@ -304,7 +429,7 @@ public class FeedController {
             root.addView(row, new LinearLayout.LayoutParams(-1, -2));
 
             final VH h = new VH(root);
-            h.thumb = th; h.av = av; h.badge = badge; h.title = title; h.meta = meta; h.dots = dots; h.prog = prog; h.boxW = w;
+            h.thumb = th; h.av = av; h.badge = badge; h.title = title; h.meta = meta; h.dots = dots; h.prog = prog; h.tex = tex; h.mute = mu; h.boxW = w;
             View.OnClickListener open = new View.OnClickListener() {
                 @Override public void onClick(View v) { int p = h.getAdapterPosition(); if (p >= 0) js("window._ppNf&&_ppNf.tap(" + p + ",0)"); }
             };
@@ -320,6 +445,7 @@ public class FeedController {
 
         @Override public void onBindViewHolder(VH h, int pos) {
             Row it = rows.get(pos);
+            if (h.tex != pvTex) { h.tex.setAlpha(0f); h.mute.setVisibility(View.GONE); }
             int fg = light ? 0xFF111111 : 0xFFFFFFFF;
             int sub = light ? 0xFF555555 : 0xFF9A9A9A;
             h.title.setTextColor(fg);
@@ -340,6 +466,8 @@ public class FeedController {
                 if (n - lastMore > 1500) { lastMore = n; js("window._ppNf&&_ppNf.more()"); }
             }
         }
+
+        @Override public void onViewRecycled(VH h) { if (h.tex != null && h.tex == pvTex) pvStopInternal(); }
 
         @Override public int getItemCount() { return rows.size(); }
     }
