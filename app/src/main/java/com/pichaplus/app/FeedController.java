@@ -336,7 +336,7 @@ public class FeedController {
         });
         rv.addOnItemTouchListener(new RecyclerView.SimpleOnItemTouchListener() {
             private MotionEvent down;
-            private boolean fwd, hdr;
+            private boolean fwd, hdr, skipFwd;
             private void toWeb(MotionEvent e) {
                 MotionEvent m = MotionEvent.obtain(e);
                 m.offsetLocation(rv.getLeft() - web.getLeft(), rv.getTop() - web.getTop());
@@ -350,9 +350,18 @@ public class FeedController {
                     down = MotionEvent.obtain(e);
                     fwd = false;
                     hdr = headPx > 0 && e.getY() < headPx - Math.max(accDy, 0f);
+                    skipFwd = false;
+                    View cv = r.findChildViewUnder(e.getX(), e.getY());
+                    if (cv != null) {
+                        RecyclerView.ViewHolder vh = r.getChildViewHolder(cv);
+                        if (vh instanceof VH) {
+                            VH v2 = (VH) vh;
+                            if (v2.fpb != null && v2.fpb.getVisibility() == View.VISIBLE && e.getY() >= cv.getTop() + v2.fpb.getTop()) skipFwd = true;
+                        }
+                    }
                     return false;
                 }
-                if (a == MotionEvent.ACTION_MOVE && down != null && !fwd) {
+                if (a == MotionEvent.ACTION_MOVE && down != null && !fwd && !skipFwd) {
                     float d = act.getResources().getDisplayMetrics().density;
                     float dx = e.getRawX() - down.getRawX(), dy = e.getRawY() - down.getRawY();
                     float rx = down.getRawX();
