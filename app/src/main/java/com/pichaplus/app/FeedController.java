@@ -39,6 +39,21 @@ public class FeedController {
     private long lastMore = 0;
     private volatile int posIdx = 0;
     private volatile float posOff = 0f;
+    private long lastSync = 0;
+
+    private void syncY() {
+        if (rv == null) return;
+        int y = Math.round(rv.computeVerticalScrollOffset() / act.getResources().getDisplayMetrics().density);
+        js("window._ppNfY=" + y + ";try{window._ppNfStep&&_ppNfStep(" + y + ");window._ppBttSched&&_ppBttSched()}catch(e){}");
+    }
+
+    @JavascriptInterface public void top() {
+        act.runOnUiThread(new Runnable() { @Override public void run() {
+            if (rv == null) return;
+            if (lm.findFirstVisibleItemPosition() > 8) rv.scrollToPosition(8);
+            rv.smoothScrollToPosition(0);
+        } });
+    }
 
     private static class Row { String img, badge, title, meta, ini; float pct; boolean locked; }
 
@@ -108,17 +123,22 @@ public class FeedController {
                 lp.topMargin = Math.round(dp(top));
                 rv.setLayoutParams(lp);
                 rv.setVisibility(View.VISIBLE);
+                js("window._ppNfOn=1;window._ppNfY=0");
                 if (old != light && ad != null) ad.notifyDataSetChanged();
             } catch (Throwable t) { }
         } });
     }
 
     @JavascriptInterface public void hide() {
-        act.runOnUiThread(new Runnable() { @Override public void run() { if (rv != null) rv.setVisibility(View.GONE); } });
+        act.runOnUiThread(new Runnable() { @Override public void run() {
+            if (rv != null) rv.setVisibility(View.GONE);
+            js("window._ppNfOn=0;window._ppNfY=null;try{window._ppBttSched&&_ppBttSched()}catch(e){}");
+        } });
     }
 
     private void build() {
         rv = new RecyclerView(act);
+        rv.setTag("ppFeedRv");
         lm = new LinearLayoutManager(act);
         rv.setLayoutManager(lm);
         rv.setItemAnimator(null);
@@ -135,6 +155,11 @@ public class FeedController {
                 View v = lm.findViewByPosition(p);
                 posIdx = p;
                 posOff = v == null ? 0f : -v.getTop() / act.getResources().getDisplayMetrics().density;
+                long n = android.os.SystemClock.uptimeMillis();
+                if (n - lastSync > 80) { lastSync = n; syncY(); }
+            }
+            @Override public void onScrollStateChanged(RecyclerView r, int st) {
+                if (st == RecyclerView.SCROLL_STATE_IDLE) syncY();
             }
         });
         final GestureDetector gd = new GestureDetector(act, new GestureDetector.SimpleOnGestureListener() {
