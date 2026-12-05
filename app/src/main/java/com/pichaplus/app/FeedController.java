@@ -203,7 +203,7 @@ public class FeedController {
         } });
     }
 
-    private static class Row { String img, badge, title, meta, ini; float pct; boolean locked; }
+    private static class Row { String img, badge, title, meta, ini, av; float pct; boolean locked; JSONArray fp; }
 
     public FeedController(Activity a, WebView w) { act = a; web = w; }
 
@@ -225,7 +225,7 @@ public class FeedController {
                 Row r = new Row();
                 r.img = o.optString("i"); r.badge = o.optString("b"); r.title = o.optString("n");
                 r.meta = o.optString("m"); r.ini = o.optString("t");
-                r.pct = (float) o.optDouble("p", 0); r.locked = o.optInt("l", 0) == 1;
+                r.pct = (float) o.optDouble("p", 0); r.locked = o.optInt("l", 0) == 1; r.av = o.optString("a"); r.fp = o.optJSONArray("f");
                 out.add(r);
             }
         } catch (Throwable t) { }
@@ -398,6 +398,8 @@ public class FeedController {
         android.view.TextureView tex;
         ImageView mute;
         int boxW;
+        ImageView avImg;
+        LinearLayout fpb, fpl;
         VH(View v) { super(v); }
     }
 
@@ -469,7 +471,15 @@ public class FeedController {
             ab.setColor(sc("avatarBg", 0xFF2A2A2A));
             av.setBackground(ab);
             int as = Math.round(dp(sf("avatar", 38)));
-            if (as > 0) row.addView(av, new LinearLayout.LayoutParams(as, as));
+            final ImageView avi = new ImageView(act);
+            avi.setScaleType(ImageView.ScaleType.CENTER_CROP);
+            avi.setOutlineProvider(new ViewOutlineProvider() { @Override public void getOutline(View v, Outline o) { o.setOval(0, 0, v.getWidth(), v.getHeight()); } });
+            avi.setClipToOutline(true);
+            avi.setVisibility(View.GONE);
+            FrameLayout avf = new FrameLayout(act);
+            avf.addView(av, new FrameLayout.LayoutParams(-1, -1));
+            avf.addView(avi, new FrameLayout.LayoutParams(-1, -1));
+            if (as > 0) row.addView(avf, new LinearLayout.LayoutParams(as, as));
             LinearLayout col = new LinearLayout(act);
             col.setOrientation(LinearLayout.VERTICAL);
             LinearLayout.LayoutParams cl = new LinearLayout.LayoutParams(0, -2, 1f);
@@ -495,7 +505,7 @@ public class FeedController {
             root.addView(row, new LinearLayout.LayoutParams(-1, -2));
 
             final VH h = new VH(root);
-            h.thumb = th; h.av = av; h.badge = badge; h.title = title; h.meta = meta; h.dots = dots; h.prog = prog; h.tex = tex; h.mute = mu; h.boxW = w;
+            h.thumb = th; h.av = av; h.badge = badge; h.title = title; h.meta = meta; h.dots = dots; h.prog = prog; h.tex = tex; h.mute = mu; h.boxW = w; h.avImg = avi;
             View.OnClickListener open = new View.OnClickListener() {
                 @Override public void onClick(View v) { int p = h.getAdapterPosition(); if (p >= 0) js("window._ppNf&&_ppNf.tap(" + p + ",0)"); }
             };
@@ -520,6 +530,8 @@ public class FeedController {
             h.title.setText(it.title);
             h.meta.setText(it.meta);
             h.av.setText(it.ini);
+            if (it.av.length() > 0) { h.avImg.setVisibility(View.VISIBLE); Glide.with(h.avImg).load(it.av).override(Math.round(dp(76)), Math.round(dp(76))).centerCrop().into(h.avImg); }
+            else { Glide.with(h.avImg).clear(h.avImg); h.avImg.setVisibility(View.GONE); }
             if (sb("badge", true) && it.badge.length() > 0) { h.badge.setText(it.badge); h.badge.setVisibility(View.VISIBLE); } else h.badge.setVisibility(View.GONE);
             ViewGroup.LayoutParams pl = h.prog.getLayoutParams();
             pl.width = Math.round(h.boxW * it.pct / 100f);
