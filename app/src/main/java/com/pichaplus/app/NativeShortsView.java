@@ -175,11 +175,21 @@ public class NativeShortsView extends FrameLayout {
                 cell.setOrientation(LinearLayout.VERTICAL);
                 cell.setGravity(Gravity.CENTER_HORIZONTAL);
                 cell.setPadding(0, dp(c, 8), 0, dp(c, 8));
-                TextView em = giftTv(c, GIFTS[gi][3], 26, Color.WHITE, false);
-                em.setGravity(Gravity.CENTER);
+                final int rid = c.getResources().getIdentifier("gift_" + GIFTS[gi][1].toLowerCase(java.util.Locale.US), "drawable", c.getPackageName());
+                View em;
+                if (rid != 0) {
+                    android.widget.ImageView gv = new android.widget.ImageView(c);
+                    gv.setScaleType(android.widget.ImageView.ScaleType.FIT_CENTER);
+                    gv.setImageResource(rid);
+                    em = gv;
+                } else {
+                    TextView te = giftTv(c, GIFTS[gi][3], 26, Color.WHITE, false);
+                    te.setGravity(Gravity.CENTER);
+                    em = te;
+                }
                 TextView nm = giftTv(c, GIFTS[gi][1], 11, Color.WHITE, false);
                 TextView pr = giftTv(c, GIFTS[gi][2], 11, GOLD, false);
-                cell.addView(em, new LinearLayout.LayoutParams(-2, -2));
+                cell.addView(em, rid != 0 ? new LinearLayout.LayoutParams(dp(c, 40), dp(c, 40)) : new LinearLayout.LayoutParams(-2, -2));
                 cell.addView(nm, new LinearLayout.LayoutParams(-2, -2));
                 cell.addView(pr, new LinearLayout.LayoutParams(-2, -2));
                 cell.setOnClickListener(new OnClickListener() { @Override public void onClick(View v) { giftSel = gi; giftErr.setText(""); giftPaint(); } });
