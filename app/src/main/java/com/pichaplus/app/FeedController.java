@@ -265,7 +265,8 @@ public class FeedController {
         rv.setLayoutManager(lm);
         rv.setItemAnimator(null);
         rv.setOverScrollMode(View.OVER_SCROLL_NEVER);
-        rv.setItemViewCacheSize(4);
+        rv.setItemViewCacheSize(6);
+        rv.setHasFixedSize(true);
         rv.setClipToPadding(false);
         rv.setPadding(0, 0, 0, Math.round(dp(8)));
         ad = new Adapter();
@@ -279,8 +280,8 @@ public class FeedController {
                 posIdx = p;
                 posOff = v == null ? 0f : -v.getTop() / act.getResources().getDisplayMetrics().density;
                 long n = android.os.SystemClock.uptimeMillis();
-                if (n - lastSync > 80) { lastSync = n; syncY(); }
-                if (n - lastVis > 100) { lastVis = n; reportVis(); }
+                if (n - lastSync > 120) { lastSync = n; syncY(); }
+                if (n - lastVis > 250) { lastVis = n; reportVis(); }
             }
             @Override public void onScrollStateChanged(RecyclerView r, int st) {
                 if (st == RecyclerView.SCROLL_STATE_IDLE) { syncY(); reportVis(); }
@@ -477,7 +478,7 @@ public class FeedController {
             h.prog.setLayoutParams(pl);
             h.prog.setVisibility(sb("progress", true) && it.pct > 0 ? View.VISIBLE : View.GONE);
             h.thumb.setColorFilter(it.locked ? new LightingColorFilter(0xFF666666, 0) : null);
-            if (it.img.length() > 0) Glide.with(h.thumb).load(it.img).into(h.thumb); else Glide.with(h.thumb).clear(h.thumb);
+            if (it.img.length() > 0) Glide.with(h.thumb).load(it.img).override(h.boxW, Math.round(h.boxW * sf("ratio", 0.5625f))).centerCrop().diskCacheStrategy(com.bumptech.glide.load.engine.DiskCacheStrategy.RESOURCE).into(h.thumb); else Glide.with(h.thumb).clear(h.thumb);
             if (pos >= rows.size() - 3) {
                 long n = System.currentTimeMillis();
                 if (n - lastMore > 1500) { lastMore = n; js("window._ppNf&&_ppNf.more()"); }
