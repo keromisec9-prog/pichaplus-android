@@ -916,6 +916,8 @@ public class MainActivity extends AppCompatActivity {
             int swIx = swHost.indexOfChild(this);
             android.view.View swF = swHost.findViewWithTag("ppFeedRv");
             if (swF != null && swF.getParent() == swHost) swIx = Math.max(swIx, swHost.indexOfChild(swF));
+            android.view.View swH = swHost.findViewWithTag("ppFeedHd");
+            if (swH != null && swH.getParent() == swHost) swIx = Math.max(swIx, swHost.indexOfChild(swH));
             swHost.addView(box, swIx + 1, lp);
             swBox = box; swImg = iv; swSk = sk; swReady = true;
             removeCallbacks(swWatch);

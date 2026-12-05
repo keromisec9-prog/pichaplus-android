@@ -335,7 +335,7 @@ public class FeedController {
         });
         rv.addOnItemTouchListener(new RecyclerView.SimpleOnItemTouchListener() {
             private MotionEvent down;
-            private boolean fwd;
+            private boolean fwd, hdr;
             private void toWeb(MotionEvent e) {
                 MotionEvent m = MotionEvent.obtain(e);
                 m.offsetLocation(rv.getLeft() - web.getLeft(), rv.getTop() - web.getTop());
@@ -348,6 +348,7 @@ public class FeedController {
                     if (down != null) down.recycle();
                     down = MotionEvent.obtain(e);
                     fwd = false;
+                    hdr = headPx > 0 && e.getY() < headPx - Math.max(accDy, 0f);
                     return false;
                 }
                 if (a == MotionEvent.ACTION_MOVE && down != null && !fwd) {
@@ -364,6 +365,18 @@ public class FeedController {
                         toWeb(e);
                         return true;
                     }
+                }
+                if (a == MotionEvent.ACTION_UP && hdr && down != null && !fwd) {
+                    float d2 = act.getResources().getDisplayMetrics().density;
+                    if (Math.abs(e.getRawX() - down.getRawX()) < 10 * d2 && Math.abs(e.getRawY() - down.getRawY()) < 10 * d2) {
+                        float sy = Math.max(accDy, 0f);
+                        MotionEvent m1 = MotionEvent.obtain(down), m2 = MotionEvent.obtain(e);
+                        m1.offsetLocation(rv.getLeft() - web.getLeft(), rv.getTop() - web.getTop() + sy);
+                        m2.offsetLocation(rv.getLeft() - web.getLeft(), rv.getTop() - web.getTop() + sy);
+                        try { web.dispatchTouchEvent(m1); web.dispatchTouchEvent(m2); } catch (Throwable t) { }
+                        m1.recycle(); m2.recycle();
+                    }
+                    hdr = false;
                 }
                 return false;
             }
