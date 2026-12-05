@@ -400,7 +400,6 @@ public class MainActivity extends AppCompatActivity {
         webView.addJavascriptInterface(new PichaJSBridge(), "PichaApp");
         ppShorts = new ShortsController(this, webView);
         webView.addJavascriptInterface(ppShorts, "PichaShorts");
-        webView.addJavascriptInterface(new FeedController(this, webView), "PichaFeed");
         CastHelper dlnaCast = new CastHelper(this, webView);
         webView.addJavascriptInterface(dlnaCast, "PichaChromecast");
         if (castButton != null) dlnaCast.attach(castButton);
@@ -913,12 +912,7 @@ public class MainActivity extends AppCompatActivity {
             box.addView(sk, new android.widget.FrameLayout.LayoutParams(-1, -1));
             android.widget.FrameLayout.LayoutParams lp = new android.widget.FrameLayout.LayoutParams(-1, swHhPx);
             lp.topMargin = swTopPx;
-            int swIx = swHost.indexOfChild(this);
-            android.view.View swF = swHost.findViewWithTag("ppFeedRv");
-            if (swF != null && swF.getParent() == swHost) swIx = Math.max(swIx, swHost.indexOfChild(swF));
-            android.view.View swH = swHost.findViewWithTag("ppFeedHd");
-            if (swH != null && swH.getParent() == swHost) swIx = Math.max(swIx, swHost.indexOfChild(swH));
-            swHost.addView(box, swIx + 1, lp);
+            swHost.addView(box, swHost.indexOfChild(this) + 1, lp);
             swBox = box; swImg = iv; swSk = sk; swReady = true;
             removeCallbacks(swWatch);
             swApply(swDx);
