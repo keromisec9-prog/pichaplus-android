@@ -1,10 +1,18 @@
 package com.pichaplus.app;
 
 import android.app.Activity;
-import android.graphics.Color;
+import android.content.Context;
+import android.graphics.Bitmap;
+import android.graphics.Canvas;
 import android.graphics.LightingColorFilter;
+import android.graphics.LinearGradient;
+import android.graphics.Matrix;
 import android.graphics.Outline;
+import android.graphics.Paint;
+import android.graphics.Path;
+import android.graphics.Shader;
 import android.graphics.Typeface;
+import android.graphics.drawable.Drawable;
 import android.graphics.drawable.GradientDrawable;
 import android.os.Parcelable;
 import android.text.TextUtils;
@@ -17,12 +25,13 @@ import android.webkit.JavascriptInterface;
 import android.webkit.WebView;
 import android.widget.FrameLayout;
 import android.widget.ImageView;
-import android.widget.LinearLayout;
 import android.widget.TextView;
+import androidx.core.graphics.PathParser;
 import androidx.recyclerview.widget.LinearLayoutManager;
 import androidx.recyclerview.widget.RecyclerView;
 import com.bumptech.glide.Glide;
-import com.bumptech.glide.load.DecodeFormat;
+import com.bumptech.glide.request.target.CustomTarget;
+import com.bumptech.glide.request.transition.Transition;
 import java.util.ArrayList;
 import org.json.JSONArray;
 import org.json.JSONObject;
@@ -32,43 +41,55 @@ public class HomeController {
     private final WebView web;
     private RecyclerView rv;
     private Adapter ad;
-    private final ArrayList<Row> rows = new ArrayList<Row>();
+    private final ArrayList<Item> items = new ArrayList<Item>();
     private final RecyclerView.RecycledViewPool pool = new RecyclerView.RecycledViewPool();
-    private Hero hero = new Hero();
-    private String heroSig = "";
-    private float cardW = 120f;
-    private boolean cwSet = false;
-    private int bg = 0xFF0F0F0F;
+    private final Typeface[] inter = new Typeface[4];
+    private Typeface bebas;
+    private boolean fontsDone = false;
 
-    private static class Card { String img = "", name = ""; int pct; boolean locked, isNew; }
-    private static class Row {
-        String id = "", title = ""; boolean see, more;
-        ArrayList<Card> cards = new ArrayList<Card>();
-        CardAdapter ca; Parcelable state; long lastMore;
+    private static class Item {
+        String k = "", id = "", hsig = "";
+        float h, gap;
+        boolean more;
+        JSONArray bx;
+        JSONObject rp;
+        ArrayList<JSONObject> cards = new ArrayList<JSONObject>();
+        ArrayList<String> csig = new ArrayList<String>();
+        Parcelable state;
+        CardAdapter ca;
+        Item(JSONObject o) throws Exception {
+            k = o.optString("k"); id = o.optString("id");
+            h = (float) o.optDouble("h", 0); gap = (float) o.optDouble("gap", 0);
+            more = o.optInt("m") == 1;
+            bx = o.optJSONArray("bx"); if (bx == null) bx = new JSONArray();
+            rp = o.optJSONObject("rp");
+            JSONArray ca2 = o.optJSONArray("cards");
+            if (ca2 != null) for (int i = 0; i < ca2.length(); i++) { JSONObject c = ca2.getJSONObject(i); cards.add(c); csig.add(c.toString()); }
+            hsig = bx.toString() + String.valueOf(rp) + h + "|" + gap;
+        }
     }
-    private static class Hero { String img = "", rating = "", title = "", meta = "", desc = ""; }
 
     public HomeController(Activity a, WebView w) { act = a; web = w; }
 
-    private float dp(float v) { return TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, v, act.getResources().getDisplayMetrics()); }
-    private int px(float v) { return Math.round(dp(v)); }
+    private float dp(double v) { return TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, (float) v, act.getResources().getDisplayMetrics()); }
+    private int px(double v) { return Math.round(dp(v)); }
     private void js(final String code) {
         web.post(new Runnable() { @Override public void run() { try { web.evaluateJavascript(code, null); } catch (Throwable t) { } } });
     }
     private void fail() { js("window._ppHm&&_ppHm.fail()"); }
 
-    private TextView tv(float sp, int color, boolean bold) {
-        TextView t = new TextView(act);
-        t.setTextSize(sp); t.setTextColor(color);
-        if (bold) t.setTypeface(null, Typeface.BOLD);
-        return t;
+    private void fonts() {
+        if (fontsDone) return;
+        fontsDone = true;
+        String[] n = {"inter_300", "inter_400", "inter_500", "inter_600"};
+        for (int i = 0; i < 4; i++) {
+            try { inter[i] = Typeface.createFromAsset(act.getAssets(), "fonts/" + n[i] + ".ttf"); } catch (Throwable t) { inter[i] = Typeface.DEFAULT; }
+        }
+        try { bebas = Typeface.createFromAsset(act.getAssets(), "fonts/bebas_neue_400.ttf"); } catch (Throwable t) { bebas = Typeface.DEFAULT_BOLD; }
     }
-    private TextView btn(String s, int fill, int txt) {
-        TextView t = tv(15, txt, true);
-        t.setText(s); t.setGravity(Gravity.CENTER);
-        GradientDrawable g = new GradientDrawable(); g.setColor(fill); g.setCornerRadius(dp(6));
-        t.setBackground(g);
-        return t;
+    private Typeface tf(int w, int ff) {
+        if (ff == 1) return bebas;
+        return inter[w <= 350 ? 0 : w <= 450 ? 1 : w <= 550 ? 2 : 3];
     }
 
     @JavascriptInterface public boolean available() { return true; }
@@ -80,9 +101,8 @@ public class HomeController {
     @JavascriptInterface public void show(final float top, final float h, final int color) {
         act.runOnUiThread(new Runnable() { @Override public void run() {
             try {
-                bg = color;
                 ensure();
-                rv.setBackgroundColor(color);
+                rv.setBackgroundColor(0);
                 FrameLayout.LayoutParams lp = (FrameLayout.LayoutParams) rv.getLayoutParams();
                 lp.topMargin = px(top); lp.height = px(h);
                 rv.setLayoutParams(lp);
@@ -97,6 +117,7 @@ public class HomeController {
 
     private void ensure() {
         if (rv != null) return;
+        fonts();
         rv = new RecyclerView(act);
         rv.setLayoutManager(new LinearLayoutManager(act));
         rv.setOverScrollMode(View.OVER_SCROLL_NEVER);
@@ -112,141 +133,195 @@ public class HomeController {
 
     private void applyData(JSONObject o) throws Exception {
         ensure();
-        if (!cwSet) {
-            float c = (float) o.optDouble("cw", 0);
-            if (c >= 60 && c <= 400) cardW = c;
-            cwSet = true;
-        }
-        JSONObject h = o.optJSONObject("hero");
-        if (h != null) {
-            Hero n = new Hero();
-            n.img = h.optString("i"); n.rating = h.optString("r"); n.title = h.optString("t");
-            n.meta = h.optString("m"); n.desc = h.optString("d");
-            String sig = n.img + "|" + n.rating + "|" + n.title + "|" + n.meta + "|" + n.desc;
-            if (!sig.equals(heroSig)) { heroSig = sig; hero = n; ad.notifyItemChanged(0); }
-        }
-        JSONArray ra = o.getJSONArray("rows");
-        ArrayList<Row> nr = new ArrayList<Row>();
+        JSONArray ia = o.getJSONArray("items");
+        ArrayList<Item> ni = new ArrayList<Item>();
         ArrayList<Integer> changed = new ArrayList<Integer>();
-        boolean structure = ra.length() != rows.size();
-        for (int i = 0; i < ra.length(); i++) {
-            JSONObject ro = ra.getJSONObject(i);
-            String id = ro.getString("id");
-            if (i >= rows.size() || !rows.get(i).id.equals(id)) structure = true;
-            Row old = null;
-            for (Row x : rows) { if (x.id.equals(id)) { old = x; break; } }
-            Row r = old != null ? old : new Row();
-            String nt = ro.optString("t");
-            if (old != null && !old.title.equals(nt)) changed.add(i + 1);
-            r.id = id; r.title = nt; r.see = ro.optInt("s") == 1; r.more = ro.optInt("m") == 1;
-            JSONArray ca = ro.getJSONArray("c");
-            ArrayList<Card> cards = new ArrayList<Card>();
-            for (int k = 0; k < ca.length(); k++) {
-                JSONObject co = ca.getJSONObject(k);
-                Card c = new Card();
-                c.img = co.optString("i"); c.name = co.optString("n"); c.pct = co.optInt("p");
-                c.locked = co.optInt("l") == 1; c.isNew = co.optInt("w") == 1;
-                cards.add(c);
-            }
+        boolean structure = ia.length() != items.size();
+        for (int i = 0; i < ia.length(); i++) {
+            Item n = new Item(ia.getJSONObject(i));
+            Item old = null;
+            if (i < items.size() && items.get(i).id.equals(n.id) && items.get(i).k.equals(n.k)) old = items.get(i); else structure = true;
             if (old == null) {
-                r.cards = cards;
-            } else {
-                int on = r.cards.size(), nn = cards.size();
-                boolean prefix = on > 0 && nn >= on;
-                boolean same = prefix && nn == on;
-                for (int k = 0; prefix && k < on; k++) {
-                    Card a = r.cards.get(k), b = cards.get(k);
-                    if (!a.img.equals(b.img)) { prefix = false; same = false; }
-                    else if (a.pct != b.pct || a.locked != b.locked || a.isNew != b.isNew) same = false;
-                }
-                r.cards = cards;
-                if (same) { }
-                else if (prefix && nn > on) { if (r.ca != null) r.ca.notifyItemRangeInserted(on, nn - on); }
-                else { r.state = null; if (r.ca != null) r.ca.notifyDataSetChanged(); }
+                for (Item x : items) { if (x.id.equals(n.id) && x.k.equals(n.k)) { n.state = x.state; break; } }
+                ni.add(n); continue;
             }
-            nr.add(r);
+            if (!old.hsig.equals(n.hsig)) { n.state = old.state; ni.add(n); changed.add(i); continue; }
+            old.more = n.more;
+            int on = old.csig.size(), nn = n.csig.size();
+            boolean prefix = nn >= on;
+            for (int k = 0; prefix && k < on; k++) if (!old.csig.get(k).equals(n.csig.get(k))) prefix = false;
+            if (prefix && nn == on) { ni.add(old); continue; }
+            old.cards = n.cards; old.csig = n.csig;
+            if (prefix && old.ca != null) old.ca.notifyItemRangeInserted(on, nn - on);
+            else { old.state = null; if (old.ca != null) old.ca.notifyDataSetChanged(); }
+            ni.add(old);
         }
-        rows.clear(); rows.addAll(nr);
+        items.clear(); items.addAll(ni);
         if (structure) ad.notifyDataSetChanged();
         else for (Integer p : changed) ad.notifyItemChanged(p);
     }
 
-    private class Adapter extends RecyclerView.Adapter<RecyclerView.ViewHolder> {
-        @Override public int getItemViewType(int p) { return p == 0 ? 0 : 1; }
-        @Override public int getItemCount() { return rows.size() + 1; }
-        @Override public RecyclerView.ViewHolder onCreateViewHolder(ViewGroup parent, int t) {
-            if (t == 0) {
-                int w = parent.getWidth() > 0 ? parent.getWidth() : act.getResources().getDisplayMetrics().widthPixels;
-                return new HeroVH(w);
-            }
-            return new RowVH();
-        }
-        @Override public void onBindViewHolder(RecyclerView.ViewHolder h, int p) {
-            if (h instanceof HeroVH) ((HeroVH) h).bind(hero); else ((RowVH) h).bind(rows.get(p - 1));
-        }
-        @Override public void onViewRecycled(RecyclerView.ViewHolder h) {
-            if (h instanceof RowVH) ((RowVH) h).save();
+    private GradientDrawable.Orientation ori(int a) {
+        switch (a) {
+            case 0: return GradientDrawable.Orientation.BOTTOM_TOP;
+            case 45: return GradientDrawable.Orientation.BL_TR;
+            case 90: return GradientDrawable.Orientation.LEFT_RIGHT;
+            case 135: return GradientDrawable.Orientation.TL_BR;
+            case 180: return GradientDrawable.Orientation.TOP_BOTTOM;
+            case 225: return GradientDrawable.Orientation.TR_BL;
+            case 270: return GradientDrawable.Orientation.RIGHT_LEFT;
+            case 315: return GradientDrawable.Orientation.BR_TL;
+            default: return GradientDrawable.Orientation.LEFT_RIGHT;
         }
     }
 
-    private class HeroVH extends RecyclerView.ViewHolder {
-        final ImageView img; final TextView rating, title, meta, desc; final int w, h;
-        HeroVH(int width) {
-            super(new FrameLayout(act));
-            FrameLayout f = (FrameLayout) itemView;
-            w = width; h = Math.min(px(460), Math.round(width * 1.2f));
-            f.setLayoutParams(new RecyclerView.LayoutParams(-1, h));
-            img = new ImageView(act);
-            img.setScaleType(ImageView.ScaleType.CENTER_CROP);
-            f.addView(img, new FrameLayout.LayoutParams(-1, -1));
-            View shade = new View(act);
-            shade.setBackground(new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, new int[]{bg & 0x00FFFFFF, bg}));
-            f.addView(shade, new FrameLayout.LayoutParams(-1, -1));
-            LinearLayout box = new LinearLayout(act);
-            box.setOrientation(LinearLayout.VERTICAL);
-            box.setGravity(Gravity.BOTTOM);
-            box.setPadding(px(16), px(16), px(16), px(18));
-            f.addView(box, new FrameLayout.LayoutParams(-1, -1));
-            rating = tv(13, 0xFFF0B429, true);
-            title = tv(26, Color.WHITE, true); title.setMaxLines(2); title.setEllipsize(TextUtils.TruncateAt.END);
-            meta = tv(13, 0xFFB0B0B0, false);
-            desc = tv(14, 0xFFD0D0D0, false); desc.setMaxLines(3); desc.setEllipsize(TextUtils.TruncateAt.END);
-            desc.setPadding(0, px(8), 0, px(12));
-            box.addView(rating); box.addView(title); box.addView(meta); box.addView(desc);
-            LinearLayout btns = new LinearLayout(act);
-            TextView play = btn("Play", Color.WHITE, Color.BLACK);
-            TextView info = btn("More Info", 0x66808080, Color.WHITE);
-            LinearLayout.LayoutParams l1 = new LinearLayout.LayoutParams(0, px(44), 1f); l1.rightMargin = px(10);
-            btns.addView(play, l1);
-            btns.addView(info, new LinearLayout.LayoutParams(0, px(44), 1f));
-            box.addView(btns, new LinearLayout.LayoutParams(-1, -2));
-            play.setOnClickListener(v -> js("window._ppHm&&_ppHm.heroPlay()"));
-            info.setOnClickListener(v -> js("window._ppHm&&_ppHm.heroInfo()"));
+    private static String glyph(String n) {
+        if ("arrow_forward".equals(n)) return "M12 4l-1.41 1.41L16.17 11H4v2h12.17l-5.58 5.59L12 20l8-8z";
+        if ("lock".equals(n)) return "M18 8h-1V6c0-2.76-2.24-5-5-5S7 3.24 7 6v2H6c-1.1 0-2 .9-2 2v10c0 1.1.9 2 2 2h12c1.1 0 2-.9 2-2V10c0-1.1-.9-2-2-2zm-6 9c-1.1 0-2-.9-2-2s.9-2 2-2 2 .9 2 2-.9 2-2 2zm3.1-9H8.9V6c0-1.71 1.39-3.1 3.1-3.1 1.71 0 3.1 1.39 3.1 3.1v2z";
+        return null;
+    }
+
+    private class PV extends View {
+        final ArrayList<Path> ps = new ArrayList<Path>();
+        float vb = 24f, sw = 0f; int fill = 0, stroke = 0;
+        final Paint pf = new Paint(Paint.ANTI_ALIAS_FLAG), pk = new Paint(Paint.ANTI_ALIAS_FLAG);
+        PV(Context c) { super(c); }
+        @Override protected void onDraw(Canvas c) {
+            float s = getWidth() / vb;
+            c.scale(s, s);
+            if (fill != 0) { pf.setStyle(Paint.Style.FILL); pf.setColor(fill); for (Path p : ps) c.drawPath(p, pf); }
+            if (stroke != 0 && sw > 0) { pk.setStyle(Paint.Style.STROKE); pk.setColor(stroke); pk.setStrokeWidth(sw); for (Path p : ps) c.drawPath(p, pk); }
         }
-        void bind(Hero hr) {
-            rating.setText(hr.rating); title.setText(hr.title); meta.setText(hr.meta); desc.setText(hr.desc);
-            if (hr.img.length() > 0) Glide.with(act).load(hr.img).override(w, h).centerCrop().into(img);
-            else img.setImageDrawable(null);
+    }
+
+    private class Ov extends View {
+        final Paint p1 = new Paint(), p2 = new Paint();
+        Ov(Context c) { super(c); }
+        @Override protected void onSizeChanged(int w, int h, int ow, int oh) {
+            p1.setShader(new LinearGradient(0, 0, w, 0, new int[]{0xF20F0F0F, 0x990F0F0F, 0x1A0F0F0F, 0x000F0F0F}, new float[]{0f, .4f, .7f, 1f}, Shader.TileMode.CLAMP));
+            p2.setShader(new LinearGradient(0, h, 0, 0, new int[]{0xFF0F0F0F, 0x660F0F0F, 0x000F0F0F}, new float[]{0f, .3f, .6f}, Shader.TileMode.CLAMP));
         }
+        @Override protected void onDraw(Canvas c) { c.drawRect(0, 0, getWidth(), getHeight(), p1); c.drawRect(0, 0, getWidth(), getHeight(), p2); }
+    }
+
+    private View makeBox(JSONObject b) throws Exception {
+        View v;
+        if (b.has("hb")) {
+            final ImageView iv = new ImageView(act);
+            iv.setScaleType(ImageView.ScaleType.MATRIX);
+            final int bw = px(b.optDouble("w")), bh = px(b.optDouble("h"));
+            Glide.with(act).asBitmap().load(b.getString("hb")).into(new CustomTarget<Bitmap>(bw, bh) {
+                @Override public void onResourceReady(Bitmap bmp, Transition<? super Bitmap> t) {
+                    iv.setImageBitmap(bmp);
+                    float s = Math.max((float) bw / bmp.getWidth(), (float) bh / bmp.getHeight());
+                    Matrix m = new Matrix();
+                    m.setScale(s, s);
+                    m.postTranslate((bw - bmp.getWidth() * s) / 2f, 0f);
+                    iv.setImageMatrix(m);
+                }
+                @Override public void onLoadCleared(Drawable d) { }
+            });
+            v = iv;
+        } else if (b.has("ov")) {
+            v = new Ov(act);
+        } else if (b.has("sv") || b.has("gl")) {
+            PV pv = new PV(act);
+            if (b.has("sv")) {
+                JSONArray ps = b.getJSONArray("sv");
+                for (int i = 0; i < ps.length(); i++) { try { pv.ps.add(PathParser.createPathFromPathData(ps.getString(i))); } catch (Throwable t) { } }
+                pv.vb = (float) b.optDouble("vb", 24); pv.fill = b.optInt("f"); pv.stroke = b.optInt("s"); pv.sw = (float) b.optDouble("sw", 0);
+            } else {
+                String d = glyph(b.optString("gl"));
+                if (d == null) return null;
+                pv.ps.add(PathParser.createPathFromPathData(d));
+                pv.fill = b.optInt("c");
+            }
+            v = pv;
+        } else if (b.has("t")) {
+            TextView t = new TextView(act);
+            double fs = b.optDouble("fs", 14);
+            t.setIncludeFontPadding(false);
+            t.setText(b.getString("t"));
+            t.setTextSize(TypedValue.COMPLEX_UNIT_DIP, (float) fs);
+            t.setTypeface(tf(b.optInt("fw", 400), b.optInt("ff")));
+            t.setTextColor(b.optInt("c", 0xFFFFFFFF));
+            double ls = b.optDouble("ls", 0);
+            if (ls != 0) t.setLetterSpacing((float) (ls / fs));
+            int ml = b.optInt("ml", 1);
+            t.setGravity(Gravity.TOP | Gravity.START);
+            t.setMaxLines(ml);
+            if (ml > 1) {
+                Paint.FontMetrics fm = t.getPaint().getFontMetrics();
+                t.setLineSpacing(dp(b.optDouble("lh", fs * 1.2)) - (fm.descent - fm.ascent), 1f);
+                t.setEllipsize(TextUtils.TruncateAt.END);
+            } else {
+                t.setHorizontallyScrolling(true);
+            }
+            if (b.optInt("ul") == 1) t.setPaintFlags(t.getPaintFlags() | Paint.UNDERLINE_TEXT_FLAG);
+            JSONArray sh = b.optJSONArray("sh");
+            if (sh != null) t.setShadowLayer(dp(sh.getDouble(3)), dp(sh.getDouble(1)), dp(sh.getDouble(2)), sh.getInt(0));
+            v = t;
+        } else {
+            v = new View(act);
+            GradientDrawable d = new GradientDrawable();
+            if (b.has("g")) {
+                JSONArray g = b.getJSONArray("g");
+                d.setOrientation(ori(g.getInt(0)));
+                d.setColors(new int[]{g.getInt(1), g.getInt(2)});
+            } else {
+                d.setColor(b.optInt("bg", 0));
+            }
+            d.setCornerRadius(dp(b.optDouble("br", 0)));
+            if (b.has("bw")) d.setStroke(Math.max(1, px(b.getDouble("bw"))), b.getInt("bc"));
+            v.setBackground(d);
+        }
+        if (b.has("a")) {
+            final String a = b.optString("a"), ar = b.optString("ar");
+            v.setOnClickListener(new View.OnClickListener() {
+                @Override public void onClick(View x) { js("window._ppHm&&_ppHm.act(" + JSONObject.quote(a) + "," + JSONObject.quote(ar) + ")"); }
+            });
+        }
+        return v;
+    }
+
+    private void addBoxes(FrameLayout f, JSONArray bx) {
+        for (int i = 0; i < bx.length(); i++) {
+            try {
+                JSONObject b = bx.getJSONObject(i);
+                View v = makeBox(b);
+                if (v == null) continue;
+                int w = px(b.optDouble("w")), h = px(b.optDouble("h"));
+                if (b.has("t") && b.optInt("ml", 1) <= 1) w += px(3);
+                FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(w, h);
+                lp.leftMargin = px(b.optDouble("x")); lp.topMargin = px(b.optDouble("y"));
+                f.addView(v, lp);
+            } catch (Throwable t) { }
+        }
+    }
+
+    private class Adapter extends RecyclerView.Adapter<RecyclerView.ViewHolder> {
+        @Override public int getItemViewType(int p) { return items.get(p).k.equals("r") ? 1 : 0; }
+        @Override public int getItemCount() { return items.size(); }
+        @Override public RecyclerView.ViewHolder onCreateViewHolder(ViewGroup parent, int t) { return t == 1 ? new RowVH() : new PlainVH(); }
+        @Override public void onBindViewHolder(RecyclerView.ViewHolder h, int p) {
+            Item it = items.get(p);
+            RecyclerView.LayoutParams lp = new RecyclerView.LayoutParams(-1, px(it.h));
+            lp.topMargin = px(it.gap);
+            h.itemView.setLayoutParams(lp);
+            if (h instanceof RowVH) ((RowVH) h).bind(it); else ((PlainVH) h).bind(it);
+        }
+        @Override public void onViewRecycled(RecyclerView.ViewHolder h) { if (h instanceof RowVH) ((RowVH) h).save(); }
+    }
+
+    private class PlainVH extends RecyclerView.ViewHolder {
+        PlainVH() { super(new FrameLayout(act)); }
+        void bind(Item it) { FrameLayout f = (FrameLayout) itemView; f.removeAllViews(); addBoxes(f, it.bx); }
     }
 
     private class RowVH extends RecyclerView.ViewHolder {
-        final TextView title, arrow; final RecyclerView inner; final LinearLayoutManager lm; Row row;
+        final RecyclerView inner; final LinearLayoutManager lm; Item cur;
         RowVH() {
-            super(new LinearLayout(act));
-            LinearLayout l = (LinearLayout) itemView;
-            l.setOrientation(LinearLayout.VERTICAL);
-            l.setLayoutParams(new RecyclerView.LayoutParams(-1, -2));
-            l.setPadding(0, 0, 0, px(6));
-            LinearLayout head = new LinearLayout(act);
-            head.setOrientation(LinearLayout.HORIZONTAL);
-            head.setGravity(Gravity.CENTER_VERTICAL);
-            head.setPadding(px(16), px(18), px(8), px(8));
-            title = tv(17, Color.WHITE, true); title.setSingleLine(true); title.setEllipsize(TextUtils.TruncateAt.END);
-            head.addView(title, new LinearLayout.LayoutParams(0, -2, 1f));
-            arrow = tv(22, Color.WHITE, true); arrow.setText("\u2192"); arrow.setPadding(px(12), px(2), px(12), px(2));
-            head.addView(arrow, new LinearLayout.LayoutParams(-2, -2));
-            l.addView(head, new LinearLayout.LayoutParams(-1, -2));
+            super(new FrameLayout(act));
             inner = new RecyclerView(act);
             lm = new LinearLayoutManager(act, LinearLayoutManager.HORIZONTAL, false);
             lm.setInitialPrefetchItemCount(4);
@@ -256,88 +331,84 @@ public class HomeController {
             inner.setItemAnimator(null);
             inner.setOverScrollMode(View.OVER_SCROLL_NEVER);
             inner.setClipToPadding(false);
-            inner.setPadding(px(16), 0, px(8), 0);
-            l.addView(inner, new LinearLayout.LayoutParams(-1, Math.round(px(cardW) * 1.5f)));
-            arrow.setOnClickListener(v -> { if (row != null) js("window._ppHm&&_ppHm.see(" + JSONObject.quote(row.id) + ")"); });
             inner.addOnScrollListener(new RecyclerView.OnScrollListener() {
+                long last = 0;
                 @Override public void onScrolled(RecyclerView r, int dx, int dy) {
-                    Row rw = row;
-                    if (rw == null || !rw.more || dx <= 0) return;
-                    if (lm.findLastVisibleItemPosition() >= rw.cards.size() - 4) {
+                    Item it = cur;
+                    if (it == null || !it.more || dx <= 0) return;
+                    if (lm.findLastVisibleItemPosition() >= it.cards.size() - 4) {
                         long n = System.currentTimeMillis();
-                        if (n - rw.lastMore > 1200) { rw.lastMore = n; js("window._ppHm&&_ppHm.more(" + JSONObject.quote(rw.id) + ")"); }
+                        if (n - last > 1200) { last = n; js("window._ppHm&&_ppHm.more(" + JSONObject.quote(it.id) + ")"); }
                     }
                 }
             });
         }
-        void save() { if (row != null) row.state = lm.onSaveInstanceState(); }
-        void bind(Row r) {
+        void save() { if (cur != null) cur.state = lm.onSaveInstanceState(); }
+        void bind(Item it) {
             save();
-            row = r;
-            title.setText(r.title);
-            arrow.setVisibility(r.see ? View.VISIBLE : View.INVISIBLE);
-            CardAdapter ca = new CardAdapter(r);
-            r.ca = ca;
+            cur = it;
+            FrameLayout f = (FrameLayout) itemView;
+            f.removeAllViews();
+            addBoxes(f, it.bx);
+            JSONObject rp = it.rp;
+            if (rp == null) return;
+            FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(-1, px(rp.optDouble("h")));
+            lp.topMargin = px(rp.optDouble("top"));
+            inner.setPadding(px(rp.optDouble("pl")), px(rp.optDouble("pt")), 0, 0);
+            CardAdapter ca = new CardAdapter(it);
+            it.ca = ca;
             inner.setAdapter(ca);
-            if (r.state != null) lm.onRestoreInstanceState(r.state);
+            f.addView(inner, lp);
+            if (it.state != null) lm.onRestoreInstanceState(it.state);
         }
     }
 
     private class CardAdapter extends RecyclerView.Adapter<CardVH> {
-        final Row row;
-        CardAdapter(Row r) { row = r; }
-        @Override public int getItemCount() { return row.cards.size(); }
+        final Item it;
+        CardAdapter(Item i) { it = i; }
+        @Override public int getItemCount() { return it.cards.size(); }
         @Override public CardVH onCreateViewHolder(ViewGroup p, int t) { return new CardVH(); }
-        @Override public void onBindViewHolder(CardVH h, int i) { h.bind(row.cards.get(i), row); }
+        @Override public void onBindViewHolder(CardVH h, int i) { h.bind(it, it.cards.get(i)); }
     }
 
     private class CardVH extends RecyclerView.ViewHolder {
-        final ImageView img; final FrameLayout prog; final View bar; final TextView badge; final int w, h; Row cur;
+        final ImageView img; float rad = 6f; Item cur;
         CardVH() {
             super(new FrameLayout(act));
-            FrameLayout f = (FrameLayout) itemView;
-            w = px(cardW); h = Math.round(w * 1.5f);
-            RecyclerView.LayoutParams lp = new RecyclerView.LayoutParams(w, h);
-            lp.rightMargin = px(8);
-            f.setLayoutParams(lp);
-            GradientDrawable ph = new GradientDrawable(); ph.setColor(0xFF1A1A1A); ph.setCornerRadius(dp(6));
-            f.setBackground(ph);
-            f.setClipToOutline(true);
-            f.setOutlineProvider(new ViewOutlineProvider() {
-                @Override public void getOutline(View v, Outline o) { o.setRoundRect(0, 0, v.getWidth(), v.getHeight(), dp(6)); }
-            });
+            final FrameLayout f = (FrameLayout) itemView;
             img = new ImageView(act);
             img.setScaleType(ImageView.ScaleType.CENTER_CROP);
             f.addView(img, new FrameLayout.LayoutParams(-1, -1));
-            badge = tv(10, Color.WHITE, true); badge.setText("NEW");
-            GradientDrawable bgd = new GradientDrawable(); bgd.setColor(0xFFE50914); bgd.setCornerRadius(dp(3));
-            badge.setBackground(bgd); badge.setPadding(px(5), px(2), px(5), px(2));
-            FrameLayout.LayoutParams bp = new FrameLayout.LayoutParams(-2, -2);
-            bp.leftMargin = px(6); bp.topMargin = px(6);
-            f.addView(badge, bp);
-            prog = new FrameLayout(act);
-            prog.setBackgroundColor(0x55FFFFFF);
-            bar = new View(act);
-            bar.setBackgroundColor(0xFFF0B429);
-            prog.addView(bar, new FrameLayout.LayoutParams(0, -1));
-            FrameLayout.LayoutParams pp = new FrameLayout.LayoutParams(-1, px(3));
-            pp.gravity = Gravity.BOTTOM;
-            f.addView(prog, pp);
-            f.setOnClickListener(v -> {
-                int p = getAdapterPosition();
-                if (p >= 0 && cur != null) js("window._ppHm&&_ppHm.tap(" + JSONObject.quote(cur.id) + "," + p + ")");
+            f.setClipToOutline(true);
+            f.setOutlineProvider(new ViewOutlineProvider() {
+                @Override public void getOutline(View v, Outline o) { o.setRoundRect(0, 0, v.getWidth(), v.getHeight(), dp(rad)); }
+            });
+            f.setOnClickListener(new View.OnClickListener() {
+                @Override public void onClick(View v) {
+                    int p = getAdapterPosition();
+                    if (p >= 0 && cur != null) js("window._ppHm&&_ppHm.tap(" + JSONObject.quote(cur.id) + "," + p + ")");
+                }
             });
         }
-        void bind(Card c, Row r) {
-            cur = r;
-            if (c.img.length() > 0) Glide.with(act).load(c.img).format(DecodeFormat.PREFER_RGB_565).override(w, h).centerCrop().into(img);
+        void bind(Item it, JSONObject c) {
+            cur = it;
+            FrameLayout f = (FrameLayout) itemView;
+            JSONObject rp = it.rp;
+            RecyclerView.LayoutParams lp = new RecyclerView.LayoutParams(px(rp.optDouble("cw")), px(rp.optDouble("ch")));
+            lp.rightMargin = px(rp.optDouble("g"));
+            f.setLayoutParams(lp);
+            rad = (float) c.optDouble("br", 6);
+            f.setBackgroundColor(0xFF1A1A1A);
+            f.invalidateOutline();
+            while (f.getChildCount() > 1) f.removeViewAt(1);
+            String u = c.optString("i");
+            if (u.length() > 0) Glide.with(act).load(u).override(px(rp.optDouble("cw")), px(rp.optDouble("ch"))).centerCrop().into(img);
             else img.setImageDrawable(null);
-            img.setColorFilter(c.locked ? new LightingColorFilter(0xFF666666, 0) : null);
-            badge.setVisibility(c.isNew ? View.VISIBLE : View.GONE);
-            prog.setVisibility(c.pct > 0 ? View.VISIBLE : View.GONE);
-            FrameLayout.LayoutParams bl = (FrameLayout.LayoutParams) bar.getLayoutParams();
-            bl.width = Math.round(w * Math.min(100, c.pct) / 100f);
-            bar.setLayoutParams(bl);
+            double fl = c.optDouble("f", 1);
+            if (fl < 1) { int g = (int) Math.round(fl * 255); img.setColorFilter(new LightingColorFilter(0xFF000000 | (g << 16) | (g << 8) | g, 0)); }
+            else img.clearColorFilter();
+            JSONArray bx = c.optJSONArray("bx");
+            if (bx != null) addBoxes(f, bx);
         }
     }
 }
