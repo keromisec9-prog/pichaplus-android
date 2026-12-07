@@ -422,6 +422,13 @@ public class HomeController {
             try { web.dispatchTouchEvent(m); } catch (Throwable t) { }
             m.recycle();
         }
+        private boolean navBlock = false;
+        @Override public boolean dispatchTouchEvent(MotionEvent e) {
+            int am = e.getActionMasked();
+            if (am == MotionEvent.ACTION_DOWN) navBlock = navPx > 0 && e.getY() > getHeight() - navPx * navShow;
+            if (navBlock) { if (am == MotionEvent.ACTION_UP || am == MotionEvent.ACTION_CANCEL) navBlock = false; return false; }
+            return super.dispatchTouchEvent(e);
+        }
         @Override public boolean onInterceptTouchEvent(MotionEvent e) {
             int a = e.getActionMasked();
             float d = getResources().getDisplayMetrics().density;
@@ -493,7 +500,7 @@ public class HomeController {
                 m.setScale(s, s);
                 m.postTranslate((bw - bmp.getWidth() * s) / 2f, 0f);
                 iv.setImageMatrix(m);
-                if (fade) { iv.setAlpha(0f); iv.animate().alpha(1f).setDuration(600).start(); }
+                if (fade) { iv.setAlpha(0f); iv.animate().alpha(1f).setDuration(320).start(); }
             }
             @Override public void onLoadCleared(Drawable d) { }
         });
@@ -505,7 +512,7 @@ public class HomeController {
             if (b.has("hb")) {
                 ImageView iv = new ImageView(act);
                 iv.setScaleType(ImageView.ScaleType.MATRIX);
-                loadHero(iv, b.getString("hb"), px(b.optDouble("w")), px(b.optDouble("h")), false);
+                loadHero(iv, b.getString("hb"), px(b.optDouble("w")), px(b.optDouble("h")), true);
                 v = iv;
             } else if (b.has("im")) {
                 ImageView iv = new ImageView(act);
@@ -520,7 +527,7 @@ public class HomeController {
                 if (fl < 1) { int gg = (int) Math.round(fl * 255); iv.setColorFilter(new LightingColorFilter(0xFF000000 | (gg << 16) | (gg << 8) | gg, 0)); }
                 RequestBuilder<Drawable> rb = Glide.with(act).load(b.getString("im")).override(Math.max(1, px(b.optDouble("w"))), Math.max(1, px(b.optDouble("h"))));
                 if (crop) rb = rb.centerCrop();
-                rb.into(iv);
+                rb.transition(com.bumptech.glide.load.resource.drawable.DrawableTransitionOptions.withCrossFade(180)).into(iv);
                 v = iv;
             } else if (b.has("ov")) {
                 v = new Ov(act);
@@ -791,7 +798,7 @@ public class HomeController {
             f.invalidateOutline();
             while (f.getChildCount() > 1) f.removeViewAt(1);
             String u = c.optString("i");
-            if (u.length() > 0) Glide.with(act).load(u).override(px(rp.optDouble("cw")), px(rp.optDouble("ch"))).centerCrop().into(img);
+            if (u.length() > 0) Glide.with(act).load(u).override(px(rp.optDouble("cw")), px(rp.optDouble("ch"))).centerCrop().transition(com.bumptech.glide.load.resource.drawable.DrawableTransitionOptions.withCrossFade(180)).into(img);
             else img.setImageDrawable(null);
             double fl = c.optDouble("f", 1);
             if (fl < 1) { int g = (int) Math.round(fl * 255); img.setColorFilter(new LightingColorFilter(0xFF000000 | (g << 16) | (g << 8) | g, 0)); }
