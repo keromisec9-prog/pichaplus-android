@@ -148,7 +148,7 @@ public class HomeController {
                 ensure();
                 lastAlive = SystemClock.uptimeMillis();
                 FrameLayout.LayoutParams lp = (FrameLayout.LayoutParams) rv.getLayoutParams();
-                lp.topMargin = px(top); lp.height = px(h);
+                lp.topMargin = px(top); lp.height = px(h); navPx = px(color); if (rv.getAlpha() < 1f && rv.getVisibility() == View.VISIBLE) { rv.animate().cancel(); rv.setAlpha(1f); } rv.setClipToPadding(false); rv.setPadding(rv.getPaddingLeft(), rv.getPaddingTop(), rv.getPaddingRight(), Math.max(rv.getPaddingBottom(), navPx)); navShow = navHidden ? 0f : 1f; rv.post(new Runnable() { @Override public void run() { applyNavClip(); } });
                 rv.setLayoutParams(lp);
                 if (rv.getVisibility() != View.VISIBLE) {
                     rv.animate().cancel(); rv.setAlpha(0f); rv.setVisibility(View.VISIBLE); rv.animate().alpha(1f).setStartDelay(90).setDuration(140).start();
@@ -160,7 +160,7 @@ public class HomeController {
     }
 
     @JavascriptInterface public void hide() {
-        act.runOnUiThread(new Runnable() { @Override public void run() { doHide(); } });
+        act.runOnUiThread(new Runnable() { @Override public void run() { if (rv != null && rv.getVisibility() == View.VISIBLE) rv.animate().alpha(0f).setStartDelay(0).setDuration(160).withEndAction(new Runnable() { @Override public void run() { doHide(); } }).start(); else doHide(); } });
     }
 
     @JavascriptInterface public void top() {
@@ -204,7 +204,7 @@ public class HomeController {
         hd.removeCallbacks(watch); hd.removeCallbacks(pvTick);
         pvStop(); busyPtr = false;
         if (ptr != null) { ptr.animate().cancel(); ptr.spin(false); ptr.setVisibility(View.GONE); }
-        if (rv != null) { rv.animate().cancel(); rv.setAlpha(1f); rv.setVisibility(View.GONE); }
+        if (rv != null) { rv.animate().cancel(); rv.setAlpha(1f); if (navAnim != null) navAnim.cancel(); navShow = 1f; rv.setClipBounds(null); rv.setVisibility(View.GONE); }
         if (navHidden) { navHidden = false; js("window._ppNavHome2&&_ppNavHome2(0)"); }
     }
 
@@ -238,11 +238,29 @@ public class HomeController {
                 else if (dy >= 3 * d) hide = true;
                 else if (dy <= -3 * d) hide = false;
                 else return;
-                if (hide != navHidden) { navHidden = hide; js("window._ppNavHome2&&_ppNavHome2(" + (hide ? 1 : 0) + ")"); }
+                if (hide != navHidden) { navHidden = hide; animNav(!hide); js("window._ppNavHome2&&_ppNavHome2(" + (hide ? 1 : 0) + ")"); }
             }
         });
     }
 
+    private int navPx = 0; private float navShow = 1f; private android.animation.ValueAnimator navAnim;
+    private void applyNavClip() {
+        if (rv == null) return;
+        int cw = rv.getWidth(), ch = rv.getHeight();
+        if (navPx <= 0 || cw <= 0 || ch <= 0) { rv.setClipBounds(null); return; }
+        rv.setClipBounds(new android.graphics.Rect(0, 0, cw, Math.round(ch - navPx * navShow)));
+    }
+    private void animNav(boolean showNav) {
+        if (rv == null || navPx <= 0) return;
+        if (navAnim != null) navAnim.cancel();
+        navAnim = android.animation.ValueAnimator.ofFloat(navShow, showNav ? 1f : 0f);
+        navAnim.setDuration(200);
+        navAnim.setInterpolator(new android.view.animation.DecelerateInterpolator(1.4f));
+        navAnim.addUpdateListener(new android.animation.ValueAnimator.AnimatorUpdateListener() {
+            @Override public void onAnimationUpdate(android.animation.ValueAnimator va) { navShow = (Float) va.getAnimatedValue(); applyNavClip(); }
+        });
+        navAnim.start();
+    }
     private void applyData(JSONObject o) throws Exception {
         ensure();
         ptrOn = o.optInt("ptr", 1) == 1;
