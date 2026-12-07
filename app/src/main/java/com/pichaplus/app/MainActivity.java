@@ -547,7 +547,15 @@ public class MainActivity extends AppCompatActivity {
                                         WebResourceError error) {
                 if (request.isForMainFrame() &&
                     isPichaMain(request.getUrl().toString())) {
-                    view.loadUrl(OFFLINE_URL);
+                    final WebView ppWv = view; final String ppFu = request.getUrl().toString(); final int ppEc = error.getErrorCode();
+                    long ppNow = android.os.SystemClock.uptimeMillis();
+                    if (isConnected() && ppNow - ppRetryAt > 15000) {
+                        ppRetryAt = ppNow;
+                        ppWv.postDelayed(new Runnable() { @Override public void run() { ppWv.loadUrl(ppFu); } }, 1200);
+                    } else {
+                        if (isConnected()) android.widget.Toast.makeText(MainActivity.this, "net err " + ppEc, android.widget.Toast.LENGTH_LONG).show();
+                        ppWv.loadUrl(OFFLINE_URL);
+                    }
                 }
             }
         });
@@ -667,7 +675,7 @@ public class MainActivity extends AppCompatActivity {
     }
 
     private void ppSplashStart() {
-        ppSplashT0 = android.os.SystemClock.uptimeMillis();
+        ppSplashT0 = android.os.android.os.SystemClock.uptimeMillis();
         if (ppIsSlow()) ppShowSlow();
         ppH.postDelayed(() -> { if (!ppSplashGone && !ppReady) ppShowSlow(); }, 1500);
         ppH.post(() -> { if (isConnected()) ppLoadHome(); });
@@ -677,7 +685,7 @@ public class MainActivity extends AppCompatActivity {
 
     private void ppPoll() {
         if (ppSplashGone || isFinishing()) return;
-        long age = android.os.SystemClock.uptimeMillis() - ppSplashT0;
+        long age = android.os.android.os.SystemClock.uptimeMillis() - ppSplashT0;
         if (age >= 30000) { ppHideSplash(); return; }
         String u = webView != null ? webView.getUrl() : null;
         if (u != null && u.startsWith(OFFLINE_URL)) ppReady = true;
@@ -1103,6 +1111,7 @@ public class MainActivity extends AppCompatActivity {
 
     private long ppLastBack = 0;
     private android.widget.Toast ppBackToast;
+    private long ppRetryAt = 0;
 
     @Override
     public void onBackPressed() {
