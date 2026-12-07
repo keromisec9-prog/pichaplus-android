@@ -148,7 +148,7 @@ public class HomeController {
                 ensure();
                 lastAlive = SystemClock.uptimeMillis();
                 FrameLayout.LayoutParams lp = (FrameLayout.LayoutParams) rv.getLayoutParams();
-                lp.topMargin = px(top); lp.height = px(h); navPx = px(color); if (rv.getAlpha() < 1f && rv.getVisibility() == View.VISIBLE) { rv.animate().cancel(); rv.setAlpha(1f); } rv.setClipToPadding(false); rv.setPadding(rv.getPaddingLeft(), rv.getPaddingTop(), rv.getPaddingRight(), Math.max(rv.getPaddingBottom(), navPx)); navShow = navHidden ? 0f : 1f; rv.post(new Runnable() { @Override public void run() { applyNavClip(); } });
+                lp.topMargin = px(top); lp.height = px(h); navPx = px(color); rv.setClipToPadding(false); rv.setPadding(rv.getPaddingLeft(), rv.getPaddingTop(), rv.getPaddingRight(), Math.max(rv.getPaddingBottom(), navPx)); navShow = navHidden ? 0f : 1f; rv.post(new Runnable() { @Override public void run() { applyNavClip(); } });
                 rv.setLayoutParams(lp);
                 if (rv.getVisibility() != View.VISIBLE) {
                     rv.animate().cancel(); rv.setAlpha(0f); rv.setVisibility(View.VISIBLE); rv.animate().alpha(1f).setStartDelay(90).setDuration(140).start();
@@ -514,7 +514,7 @@ public class HomeController {
             if (b.has("hb")) {
                 ImageView iv = new ImageView(act);
                 iv.setScaleType(ImageView.ScaleType.MATRIX);
-                loadHero(iv, b.getString("hb"), px(b.optDouble("w")), px(b.optDouble("h")), true);
+                loadHero(iv, b.getString("hb"), px(b.optDouble("w")), px(b.optDouble("h")), false);
                 v = iv;
             } else if (b.has("im")) {
                 ImageView iv = new ImageView(act);
