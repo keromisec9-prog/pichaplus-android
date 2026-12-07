@@ -160,7 +160,7 @@ public class HomeController {
     }
 
     @JavascriptInterface public void hide() {
-        act.runOnUiThread(new Runnable() { @Override public void run() { if (rv != null && rv.getVisibility() == View.VISIBLE) rv.animate().alpha(0f).setStartDelay(0).setDuration(160).withEndAction(new Runnable() { @Override public void run() { doHide(); } }).start(); else doHide(); } });
+        act.runOnUiThread(new Runnable() { @Override public void run() { doHide(); } });
     }
 
     @JavascriptInterface public void top() {
