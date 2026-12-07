@@ -151,7 +151,7 @@ public class HomeController {
                 lp.topMargin = px(top); lp.height = px(h);
                 rv.setLayoutParams(lp);
                 if (rv.getVisibility() != View.VISIBLE) {
-                    rv.setVisibility(View.VISIBLE);
+                    rv.animate().cancel(); rv.setAlpha(0f); rv.setVisibility(View.VISIBLE); rv.animate().alpha(1f).setStartDelay(90).setDuration(140).start();
                     hd.removeCallbacks(watch); hd.postDelayed(watch, 700);
                     hd.removeCallbacks(pvTick); hd.postDelayed(pvTick, 500);
                 }
@@ -204,7 +204,7 @@ public class HomeController {
         hd.removeCallbacks(watch); hd.removeCallbacks(pvTick);
         pvStop(); busyPtr = false;
         if (ptr != null) { ptr.animate().cancel(); ptr.spin(false); ptr.setVisibility(View.GONE); }
-        if (rv != null) rv.setVisibility(View.GONE);
+        if (rv != null) { rv.animate().cancel(); rv.setAlpha(1f); rv.setVisibility(View.GONE); }
         if (navHidden) { navHidden = false; js("window._ppNavHome2&&_ppNavHome2(0)"); }
     }
 
