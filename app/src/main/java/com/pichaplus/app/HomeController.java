@@ -395,7 +395,7 @@ public class HomeController {
         }
     }
 
-    private void hidePtr() {
+    private void hidePtr() { if (rv != null) rv.animate().alpha(1f).setDuration(350).start();
         if (ptr == null) return;
         ptr.animate().cancel();
         ptr.animate().alpha(0f).setDuration(200).withEndAction(new Runnable() { @Override public void run() { ptr.spin(false); ptr.setVisibility(View.GONE); } }).start();
@@ -472,7 +472,7 @@ public class HomeController {
                     pulling = false;
                     if (a == MotionEvent.ACTION_UP && ptr.rdy) {
                         busyPtr = true;
-                        ptr.spin(true); ptr.setPull(64f);
+                        ptr.spin(true); ptr.setPull(64f); if (rv != null) rv.animate().alpha(0.55f).setDuration(150).start();
                         js("(window._ppHomeGo?window._ppHomeGo():location.reload())");
                         hd.postDelayed(new Runnable() { @Override public void run() { busyPtr = false; hidePtr(); } }, 6000);
                     } else hidePtr();
