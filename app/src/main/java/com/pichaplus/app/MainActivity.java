@@ -675,7 +675,7 @@ public class MainActivity extends AppCompatActivity {
     }
 
     private void ppSplashStart() {
-        ppSplashT0 = android.os.android.os.SystemClock.uptimeMillis();
+        ppSplashT0 = android.os.SystemClock.uptimeMillis();
         if (ppIsSlow()) ppShowSlow();
         ppH.postDelayed(() -> { if (!ppSplashGone && !ppReady) ppShowSlow(); }, 1500);
         ppH.post(() -> { if (isConnected()) ppLoadHome(); });
@@ -685,7 +685,7 @@ public class MainActivity extends AppCompatActivity {
 
     private void ppPoll() {
         if (ppSplashGone || isFinishing()) return;
-        long age = android.os.android.os.SystemClock.uptimeMillis() - ppSplashT0;
+        long age = android.os.SystemClock.uptimeMillis() - ppSplashT0;
         if (age >= 30000) { ppHideSplash(); return; }
         String u = webView != null ? webView.getUrl() : null;
         if (u != null && u.startsWith(OFFLINE_URL)) ppReady = true;
