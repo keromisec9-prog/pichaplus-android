@@ -10,49 +10,81 @@ import android.graphics.Matrix;
 import android.graphics.Outline;
 import android.graphics.Paint;
 import android.graphics.Path;
+import android.graphics.Rect;
+import android.graphics.RectF;
 import android.graphics.Shader;
 import android.graphics.Typeface;
 import android.graphics.drawable.Drawable;
 import android.graphics.drawable.GradientDrawable;
+import android.os.Handler;
+import android.os.Looper;
 import android.os.Parcelable;
+import android.os.SystemClock;
 import android.text.TextUtils;
 import android.util.TypedValue;
 import android.view.Gravity;
+import android.view.MotionEvent;
+import android.view.TextureView;
 import android.view.View;
 import android.view.ViewGroup;
 import android.view.ViewOutlineProvider;
+import android.view.animation.Animation;
+import android.view.animation.LinearInterpolator;
+import android.view.animation.RotateAnimation;
 import android.webkit.JavascriptInterface;
 import android.webkit.WebView;
 import android.widget.FrameLayout;
+import android.widget.HorizontalScrollView;
 import android.widget.ImageView;
 import android.widget.TextView;
+import android.widget.Toast;
 import androidx.core.graphics.PathParser;
 import androidx.recyclerview.widget.LinearLayoutManager;
 import androidx.recyclerview.widget.RecyclerView;
 import com.bumptech.glide.Glide;
+import com.bumptech.glide.RequestBuilder;
 import com.bumptech.glide.request.target.CustomTarget;
 import com.bumptech.glide.request.transition.Transition;
 import java.util.ArrayList;
+import java.util.HashSet;
 import org.json.JSONArray;
 import org.json.JSONObject;
 
 public class HomeController {
+    private static final String VOL_ON = "M3 9v6h4l5 5V4L7 9H3zm13.5 3c0-1.77-1.02-3.29-2.5-4.03v8.05c1.48-.73 2.5-2.25 2.5-4.02zM14 3.23v2.06c2.89.86 5 3.54 5 6.71s-2.11 5.85-5 6.71v2.06c4.01-.91 7-4.49 7-8.77s-2.99-7.86-7-8.77z";
+    private static final String VOL_OFF = "M16.5 12c0-1.77-1.02-3.29-2.5-4.03v2.21l2.45 2.45c.03-.2.05-.41.05-.63zm2.5 0c0 .94-.2 1.82-.54 2.64l1.51 1.51C20.63 14.91 21 13.5 21 12c0-4.28-2.99-7.86-7-8.77v2.06c2.89.86 5 3.54 5 6.71zM4.27 3L3 4.27 7.73 9H3v6h4l5 5v-6.73l4.25 4.25c-.67.52-1.42.93-2.25 1.18v2.06c1.38-.31 2.63-.95 3.69-1.81L19.73 21 21 19.73l-9-9L4.27 3zM12 4L9.91 6.09 12 8.18V4z";
+
     private final Activity act;
     private final WebView web;
-    private RecyclerView rv;
+    private HomeRv rv;
+    private PtrView ptr;
     private Adapter ad;
     private final ArrayList<Item> items = new ArrayList<Item>();
     private final RecyclerView.RecycledViewPool pool = new RecyclerView.RecycledViewPool();
     private final Typeface[] inter = new Typeface[4];
-    private Typeface bebas;
+    private Typeface bebas, msym;
     private boolean fontsDone = false;
+    private final Handler hd = new Handler(Looper.getMainLooper());
+    private volatile long lastAlive = 0;
+    private long lastScrollAt = 0;
+    private boolean ptrOn = true, navHidden = false, errShown = false, busyPtr = false;
+
+    private androidx.media3.exoplayer.ExoPlayer pv;
+    private TextureView pvTex;
+    private FrameLayout pvBtn;
+    private PV pvIcon;
+    private CardVH pvHolder;
+    private String pvPending = "", pvPid = "", candId = "";
+    private boolean pvMuted = true;
+    private long pvStartAt, pvReqAt, candSince;
+    private final HashSet<String> played = new HashSet<String>();
 
     private static class Item {
         String k = "", id = "", hsig = "";
         float h, gap;
         boolean more;
         JSONArray bx;
-        JSONObject rp;
+        JSONObject rp, hs;
         ArrayList<JSONObject> cards = new ArrayList<JSONObject>();
         ArrayList<String> csig = new ArrayList<String>();
         Parcelable state;
@@ -62,10 +94,10 @@ public class HomeController {
             h = (float) o.optDouble("h", 0); gap = (float) o.optDouble("gap", 0);
             more = o.optInt("m") == 1;
             bx = o.optJSONArray("bx"); if (bx == null) bx = new JSONArray();
-            rp = o.optJSONObject("rp");
+            rp = o.optJSONObject("rp"); hs = o.optJSONObject("hs");
             JSONArray ca2 = o.optJSONArray("cards");
             if (ca2 != null) for (int i = 0; i < ca2.length(); i++) { JSONObject c = ca2.getJSONObject(i); cards.add(c); csig.add(c.toString()); }
-            hsig = bx.toString() + String.valueOf(rp) + h + "|" + gap;
+            hsig = bx.toString() + String.valueOf(rp) + String.valueOf(hs) + h + "|" + gap;
         }
     }
 
@@ -76,7 +108,13 @@ public class HomeController {
     private void js(final String code) {
         web.post(new Runnable() { @Override public void run() { try { web.evaluateJavascript(code, null); } catch (Throwable t) { } } });
     }
-    private void fail() { js("window._ppHm&&_ppHm.fail()"); }
+    private void fail(final String why) {
+        js("window._ppHm&&_ppHm.fail()");
+        act.runOnUiThread(new Runnable() { @Override public void run() {
+            doHide();
+            if (!errShown) { errShown = true; try { Toast.makeText(act, "Native Home off: " + why, Toast.LENGTH_LONG).show(); } catch (Throwable t) { } }
+        } });
+    }
 
     private void fonts() {
         if (fontsDone) return;
@@ -86,6 +124,7 @@ public class HomeController {
             try { inter[i] = Typeface.createFromAsset(act.getAssets(), "fonts/" + n[i] + ".ttf"); } catch (Throwable t) { inter[i] = Typeface.DEFAULT; }
         }
         try { bebas = Typeface.createFromAsset(act.getAssets(), "fonts/bebas_neue_400.ttf"); } catch (Throwable t) { bebas = Typeface.DEFAULT_BOLD; }
+        try { msym = Typeface.createFromAsset(act.getAssets(), "fonts/ms_rounded.ttf"); } catch (Throwable t) { msym = null; }
     }
     private Typeface tf(int w, int ff) {
         if (ff == 1) return bebas;
@@ -93,46 +132,120 @@ public class HomeController {
     }
 
     @JavascriptInterface public boolean available() { return true; }
+    @JavascriptInterface public int version() { return 3; }
+    @JavascriptInterface public void alive() { lastAlive = SystemClock.uptimeMillis(); }
 
     @JavascriptInterface public void data(final String json) {
-        act.runOnUiThread(new Runnable() { @Override public void run() { try { applyData(new JSONObject(json)); } catch (Throwable t) { fail(); } } });
+        try {
+            final JSONObject o = new JSONObject(json);
+            act.runOnUiThread(new Runnable() { @Override public void run() { try { applyData(o); } catch (Throwable t) { fail("data " + t); } } });
+        } catch (Throwable t) { fail("json " + t); }
     }
 
     @JavascriptInterface public void show(final float top, final float h, final int color) {
         act.runOnUiThread(new Runnable() { @Override public void run() {
             try {
                 ensure();
-                rv.setBackgroundColor(0);
+                lastAlive = SystemClock.uptimeMillis();
                 FrameLayout.LayoutParams lp = (FrameLayout.LayoutParams) rv.getLayoutParams();
                 lp.topMargin = px(top); lp.height = px(h);
                 rv.setLayoutParams(lp);
-                rv.setVisibility(View.VISIBLE);
-            } catch (Throwable t) { fail(); }
+                if (rv.getVisibility() != View.VISIBLE) {
+                    rv.setVisibility(View.VISIBLE);
+                    hd.removeCallbacks(watch); hd.postDelayed(watch, 700);
+                    hd.removeCallbacks(pvTick); hd.postDelayed(pvTick, 500);
+                }
+            } catch (Throwable t) { fail("show " + t); }
         } });
     }
 
     @JavascriptInterface public void hide() {
-        act.runOnUiThread(new Runnable() { @Override public void run() { if (rv != null) rv.setVisibility(View.GONE); } });
+        act.runOnUiThread(new Runnable() { @Override public void run() { doHide(); } });
+    }
+
+    @JavascriptInterface public void top() {
+        act.runOnUiThread(new Runnable() { @Override public void run() {
+            if (rv == null) return;
+            LinearLayoutManager lm = (LinearLayoutManager) rv.getLayoutManager();
+            if (lm.findFirstVisibleItemPosition() > 6) rv.scrollToPosition(6);
+            rv.smoothScrollToPosition(0);
+        } });
+    }
+
+    @JavascriptInterface public void prevPlay(final String id, final String url, final int muted) {
+        act.runOnUiThread(new Runnable() { @Override public void run() {
+            try { if (!id.equals(pvPending)) return; pvPending = ""; pvBegin(id, url, muted == 1); } catch (Throwable t) { pvStop(); }
+        } });
+    }
+    @JavascriptInterface public void prevFail(final String id, final int retry) {
+        act.runOnUiThread(new Runnable() { @Override public void run() {
+            if (id.equals(pvPending)) { pvPending = ""; if (retry == 1) played.remove(id); }
+        } });
+    }
+    @JavascriptInterface public void prevMuted(final int m) {
+        act.runOnUiThread(new Runnable() { @Override public void run() {
+            pvMuted = m == 1;
+            if (pv != null) pv.setVolume(pvMuted ? 0f : 1f);
+            pvIconSet();
+        } });
+    }
+
+    private final Runnable watch = new Runnable() { @Override public void run() {
+        if (rv == null || rv.getVisibility() != View.VISIBLE) return;
+        if (SystemClock.uptimeMillis() - lastAlive > 2000) { doHide(); js("window._ppHm&&_ppHm.gone&&_ppHm.gone()"); return; }
+        hd.postDelayed(this, 700);
+    } };
+    private final Runnable pvTick = new Runnable() { @Override public void run() {
+        pvCheck();
+        if (rv != null && rv.getVisibility() == View.VISIBLE) hd.postDelayed(this, 350);
+    } };
+
+    private void doHide() {
+        hd.removeCallbacks(watch); hd.removeCallbacks(pvTick);
+        pvStop(); busyPtr = false;
+        if (ptr != null) { ptr.animate().cancel(); ptr.spin(false); ptr.setVisibility(View.GONE); }
+        if (rv != null) rv.setVisibility(View.GONE);
+        if (navHidden) { navHidden = false; js("window._ppNavHome2&&_ppNavHome2(0)"); }
     }
 
     private void ensure() {
         if (rv != null) return;
         fonts();
-        rv = new RecyclerView(act);
+        rv = new HomeRv(act);
         rv.setLayoutManager(new LinearLayoutManager(act));
         rv.setOverScrollMode(View.OVER_SCROLL_NEVER);
         rv.setItemAnimator(null);
         rv.setItemViewCacheSize(2);
+        rv.setClipToPadding(false);
         rv.setTag("ppHomeRv");
         ad = new Adapter();
         rv.setAdapter(ad);
         rv.setVisibility(View.GONE);
         ViewGroup par = (ViewGroup) web.getParent();
         par.addView(rv, par.indexOfChild(web) + 1, new FrameLayout.LayoutParams(-1, px(300)));
+        ptr = new PtrView(act);
+        ptr.setTag("ppHomePtr");
+        ptr.setVisibility(View.GONE);
+        FrameLayout.LayoutParams pl = new FrameLayout.LayoutParams(px(44), px(44));
+        pl.gravity = Gravity.TOP | Gravity.CENTER_HORIZONTAL;
+        par.addView(ptr, par.indexOfChild(rv) + 1, pl);
+        rv.addOnScrollListener(new RecyclerView.OnScrollListener() {
+            @Override public void onScrolled(RecyclerView r, int dx, int dy) {
+                lastScrollAt = SystemClock.uptimeMillis();
+                float d = r.getResources().getDisplayMetrics().density;
+                boolean hide;
+                if (!r.canScrollVertically(-1)) hide = false;
+                else if (dy >= 3 * d) hide = true;
+                else if (dy <= -3 * d) hide = false;
+                else return;
+                if (hide != navHidden) { navHidden = hide; js("window._ppNavHome2&&_ppNavHome2(" + (hide ? 1 : 0) + ")"); }
+            }
+        });
     }
 
     private void applyData(JSONObject o) throws Exception {
         ensure();
+        ptrOn = o.optInt("ptr", 1) == 1;
         JSONArray ia = o.getJSONArray("items");
         ArrayList<Item> ni = new ArrayList<Item>();
         ArrayList<Integer> changed = new ArrayList<Integer>();
@@ -159,6 +272,11 @@ public class HomeController {
         items.clear(); items.addAll(ni);
         if (structure) ad.notifyDataSetChanged();
         else for (Integer p : changed) ad.notifyItemChanged(p);
+    }
+
+    private int rowIndex(String id) {
+        for (int i = 0; i < items.size(); i++) if (id.equals(items.get(i).id)) return i;
+        return -1;
     }
 
     private GradientDrawable.Orientation ori(int a) {
@@ -204,98 +322,281 @@ public class HomeController {
         @Override protected void onDraw(Canvas c) { c.drawRect(0, 0, getWidth(), getHeight(), p1); c.drawRect(0, 0, getWidth(), getHeight(), p2); }
     }
 
-    private View makeBox(JSONObject b) throws Exception {
-        View v;
-        if (b.has("hb")) {
-            final ImageView iv = new ImageView(act);
-            iv.setScaleType(ImageView.ScaleType.MATRIX);
-            final int bw = px(b.optDouble("w")), bh = px(b.optDouble("h"));
-            Glide.with(act).asBitmap().load(b.getString("hb")).into(new CustomTarget<Bitmap>(bw, bh) {
-                @Override public void onResourceReady(Bitmap bmp, Transition<? super Bitmap> t) {
-                    iv.setImageBitmap(bmp);
-                    float s = Math.max((float) bw / bmp.getWidth(), (float) bh / bmp.getHeight());
-                    Matrix m = new Matrix();
-                    m.setScale(s, s);
-                    m.postTranslate((bw - bmp.getWidth() * s) / 2f, 0f);
-                    iv.setImageMatrix(m);
+    private class PtrView extends View {
+        final Paint pb = new Paint(Paint.ANTI_ALIAS_FLAG), pt = new Paint(Paint.ANTI_ALIAS_FLAG), pr = new Paint(Paint.ANTI_ALIAS_FLAG), pa = new Paint(Paint.ANTI_ALIAS_FLAG);
+        final Path arrow = PathParser.createPathFromPathData("M12 5v14M6 13l6 6 6-6");
+        float prog = 0f; boolean rdy = false, spinning = false;
+        PtrView(Context c) {
+            super(c);
+            pb.setColor(0xFF1C1C1C);
+            pt.setStyle(Paint.Style.STROKE); pt.setStrokeWidth(dp(3)); pt.setColor(0xFF3A3A3A);
+            pr.setStyle(Paint.Style.STROKE); pr.setStrokeWidth(dp(3)); pr.setStrokeCap(Paint.Cap.ROUND);
+            pa.setStyle(Paint.Style.STROKE); pa.setStrokeWidth(2.5f); pa.setStrokeCap(Paint.Cap.ROUND); pa.setStrokeJoin(Paint.Join.ROUND); pa.setColor(0xFFFFFFFF);
+            setElevation(dp(6));
+            setOutlineProvider(new ViewOutlineProvider() { @Override public void getOutline(View v, Outline o) { o.setOval(0, 0, v.getWidth(), v.getHeight()); } });
+        }
+        void setPull(float p) {
+            prog = Math.min(1f, p / 80f); rdy = prog >= 1f;
+            float s = 0.7f + 0.3f * prog;
+            setScaleX(s); setScaleY(s);
+            setTranslationY(dp(46 + p));
+            setAlpha(p > 2f ? 1f : 0f);
+            invalidate();
+        }
+        void spin(boolean on) {
+            spinning = on; clearAnimation();
+            if (on) {
+                RotateAnimation ra = new RotateAnimation(0f, 360f, Animation.RELATIVE_TO_SELF, 0.5f, Animation.RELATIVE_TO_SELF, 0.5f);
+                ra.setDuration(800); ra.setRepeatCount(Animation.INFINITE); ra.setInterpolator(new LinearInterpolator());
+                startAnimation(ra);
+            }
+            invalidate();
+        }
+        @Override protected void onDraw(Canvas cv) {
+            float w = getWidth(), c = w / 2f, d = getResources().getDisplayMetrics().density, r = 17 * d;
+            cv.drawCircle(c, c, c, pb);
+            cv.drawCircle(c, c, r, pt);
+            pr.setColor(rdy ? 0xFFF0C030 : 0xFFFFFFFF);
+            RectF rf = new RectF(c - r, c - r, c + r, c + r);
+            if (spinning) { cv.drawArc(rf, -90f, 270f, false, pr); return; }
+            cv.drawArc(rf, -90f, 360f * prog, false, pr);
+            cv.save();
+            cv.translate(c - 9 * d, c - 9 * d);
+            cv.scale(18 * d / 24f, 18 * d / 24f);
+            if (rdy) cv.rotate(180f, 12f, 12f);
+            cv.drawPath(arrow, pa);
+            cv.restore();
+        }
+    }
+
+    private void hidePtr() {
+        if (ptr == null) return;
+        ptr.animate().cancel();
+        ptr.animate().alpha(0f).setDuration(200).withEndAction(new Runnable() { @Override public void run() { ptr.spin(false); ptr.setVisibility(View.GONE); } }).start();
+    }
+
+    private class HomeRv extends RecyclerView {
+        float x0, y0;
+        boolean armed, pulling, fwd, fwdOk;
+        MotionEvent down;
+        HomeRv(Context c) { super(c); }
+
+        private boolean inRow(float x, float y) {
+            View ch = findChildViewUnder(x, y);
+            if (ch == null) return false;
+            RecyclerView.ViewHolder vh = getChildViewHolder(ch);
+            float ly = y - ch.getTop();
+            if (vh instanceof RowVH) { View in = ((RowVH) vh).inner; return in.getParent() != null && ly >= in.getTop() && ly <= in.getBottom(); }
+            if (vh instanceof PlainVH) { View sv = ((PlainVH) vh).hsv; return sv != null && ly >= sv.getTop() && ly <= sv.getBottom(); }
+            return false;
+        }
+        private void toWeb(MotionEvent e) {
+            MotionEvent m = MotionEvent.obtain(e);
+            m.offsetLocation(getLeft() - web.getLeft(), getTop() - web.getTop());
+            try { web.dispatchTouchEvent(m); } catch (Throwable t) { }
+            m.recycle();
+        }
+        @Override public boolean onInterceptTouchEvent(MotionEvent e) {
+            int a = e.getActionMasked();
+            float d = getResources().getDisplayMetrics().density;
+            if (a == MotionEvent.ACTION_DOWN) {
+                if (down != null) { down.recycle(); down = null; }
+                down = MotionEvent.obtain(e);
+                x0 = e.getX(); y0 = e.getY();
+                pulling = false; fwd = false;
+                armed = ptrOn && ptr != null && !busyPtr && !canScrollVertically(-1);
+                fwdOk = !inRow(x0, y0) && x0 > 24 * d && x0 < getWidth() - 24 * d;
+            } else if (a == MotionEvent.ACTION_MOVE) {
+                if (fwd || pulling) return true;
+                float dx = e.getX() - x0, dy = e.getY() - y0;
+                if (armed) {
+                    if (dy < -6 * d || (Math.abs(dx) > 10 * d && Math.abs(dx) > Math.abs(dy) * 0.6f)) armed = false;
+                    else if (dy > 40 * d) { pulling = true; ptr.spin(false); ptr.setPull(0f); ptr.setVisibility(View.VISIBLE); return true; }
                 }
-                @Override public void onLoadCleared(Drawable d) { }
-            });
-            v = iv;
-        } else if (b.has("ov")) {
-            v = new Ov(act);
-        } else if (b.has("sv") || b.has("gl")) {
-            PV pv = new PV(act);
-            if (b.has("sv")) {
-                JSONArray ps = b.getJSONArray("sv");
-                for (int i = 0; i < ps.length(); i++) { try { pv.ps.add(PathParser.createPathFromPathData(ps.getString(i))); } catch (Throwable t) { } }
-                pv.vb = (float) b.optDouble("vb", 24); pv.fill = b.optInt("f"); pv.stroke = b.optInt("s"); pv.sw = (float) b.optDouble("sw", 0);
-            } else {
-                String d = glyph(b.optString("gl"));
-                if (d == null) return null;
-                pv.ps.add(PathParser.createPathFromPathData(d));
-                pv.fill = b.optInt("c");
+                if (fwdOk && Math.abs(dx) > 8 * d && Math.abs(dx) > Math.abs(dy) * 1.2f) {
+                    fwd = true;
+                    if (down != null) toWeb(down);
+                    toWeb(e);
+                    return true;
+                }
             }
-            v = pv;
-        } else if (b.has("t")) {
+            return super.onInterceptTouchEvent(e);
+        }
+        @Override public boolean onTouchEvent(MotionEvent e) {
+            int a = e.getActionMasked();
+            if (fwd) { toWeb(e); if (a == MotionEvent.ACTION_UP || a == MotionEvent.ACTION_CANCEL) fwd = false; return true; }
+            if (pulling) {
+                float d = getResources().getDisplayMetrics().density;
+                if (a == MotionEvent.ACTION_MOVE) {
+                    float dy = (e.getY() - y0) / d;
+                    boolean was = ptr.rdy;
+                    ptr.setPull(Math.max(0f, Math.min(100f, (dy - 40f) * 0.4f)));
+                    if (ptr.rdy && !was) performHapticFeedback(android.view.HapticFeedbackConstants.KEYBOARD_TAP);
+                } else if (a == MotionEvent.ACTION_UP || a == MotionEvent.ACTION_CANCEL) {
+                    pulling = false;
+                    if (a == MotionEvent.ACTION_UP && ptr.rdy) {
+                        busyPtr = true;
+                        ptr.spin(true); ptr.setPull(64f);
+                        js("(window._ppHomeGo?window._ppHomeGo():location.reload())");
+                        hd.postDelayed(new Runnable() { @Override public void run() { busyPtr = false; hidePtr(); } }, 6000);
+                    } else hidePtr();
+                }
+                return true;
+            }
+            return super.onTouchEvent(e);
+        }
+    }
+
+    private void loadHero(final ImageView iv, String url, final int bw0, final int bh0, final boolean fade) {
+        final int bw = Math.max(1, bw0), bh = Math.max(1, bh0);
+        Glide.with(act).asBitmap().load(url).into(new CustomTarget<Bitmap>(bw, bh) {
+            @Override public void onResourceReady(Bitmap bmp, Transition<? super Bitmap> t) {
+                iv.setImageBitmap(bmp);
+                float s = Math.max((float) bw / bmp.getWidth(), (float) bh / bmp.getHeight());
+                Matrix m = new Matrix();
+                m.setScale(s, s);
+                m.postTranslate((bw - bmp.getWidth() * s) / 2f, 0f);
+                iv.setImageMatrix(m);
+                if (fade) { iv.setAlpha(0f); iv.animate().alpha(1f).setDuration(600).start(); }
+            }
+            @Override public void onLoadCleared(Drawable d) { }
+        });
+    }
+
+    private View makeBox(JSONObject b) {
+        View v;
+        try {
+            if (b.has("hb")) {
+                ImageView iv = new ImageView(act);
+                iv.setScaleType(ImageView.ScaleType.MATRIX);
+                loadHero(iv, b.getString("hb"), px(b.optDouble("w")), px(b.optDouble("h")), false);
+                v = iv;
+            } else if (b.has("im")) {
+                ImageView iv = new ImageView(act);
+                boolean crop = b.optInt("oc", 1) == 1;
+                iv.setScaleType(crop ? ImageView.ScaleType.CENTER_CROP : ImageView.ScaleType.FIT_CENTER);
+                final float rad = dp(b.optDouble("br", 0));
+                if (rad > 0f) {
+                    iv.setClipToOutline(true);
+                    iv.setOutlineProvider(new ViewOutlineProvider() { @Override public void getOutline(View vw, Outline ol) { ol.setRoundRect(0, 0, vw.getWidth(), vw.getHeight(), rad); } });
+                }
+                double fl = b.optDouble("f", 1);
+                if (fl < 1) { int gg = (int) Math.round(fl * 255); iv.setColorFilter(new LightingColorFilter(0xFF000000 | (gg << 16) | (gg << 8) | gg, 0)); }
+                RequestBuilder<Drawable> rb = Glide.with(act).load(b.getString("im")).override(Math.max(1, px(b.optDouble("w"))), Math.max(1, px(b.optDouble("h"))));
+                if (crop) rb = rb.centerCrop();
+                rb.into(iv);
+                v = iv;
+            } else if (b.has("ov")) {
+                v = new Ov(act);
+            } else if (b.has("sv") || b.has("gl")) {
+                v = iconBox(b);
+            } else if (b.has("t")) {
+                v = textBox(b);
+            } else {
+                v = new View(act);
+                GradientDrawable d = new GradientDrawable();
+                if (b.has("g")) {
+                    JSONArray g = b.getJSONArray("g");
+                    d.setOrientation(ori(g.getInt(0)));
+                    d.setColors(new int[]{g.getInt(1), g.getInt(2)});
+                } else {
+                    d.setColor(b.optInt("bg", 0));
+                }
+                d.setCornerRadius(dp(b.optDouble("br", 0)));
+                if (b.has("bw")) d.setStroke(Math.max(1, px(b.getDouble("bw"))), b.getInt("bc"));
+                v.setBackground(d);
+            }
+            if (b.has("a")) {
+                final String a = b.optString("a"), ar = b.optString("ar");
+                v.setOnClickListener(new View.OnClickListener() {
+                    @Override public void onClick(View x) { js("window._ppHm&&_ppHm.act(" + JSONObject.quote(a) + "," + JSONObject.quote(ar) + ")"); }
+                });
+            }
+            return v;
+        } catch (Throwable t) { return new View(act); }
+    }
+
+    private View iconBox(JSONObject b) throws Exception {
+        if (b.has("sv")) {
+            PV pv2 = new PV(act);
+            JSONArray ps = b.getJSONArray("sv");
+            for (int i = 0; i < ps.length(); i++) { try { pv2.ps.add(PathParser.createPathFromPathData(ps.getString(i))); } catch (Throwable t) { } }
+            pv2.vb = (float) b.optDouble("vb", 24); pv2.fill = b.optInt("f"); pv2.stroke = b.optInt("s"); pv2.sw = (float) b.optDouble("sw", 0);
+            return pv2;
+        }
+        String name = b.optString("gl");
+        String d = glyph(name);
+        if (d != null) {
+            PV pv2 = new PV(act);
+            pv2.ps.add(PathParser.createPathFromPathData(d));
+            pv2.fill = b.optInt("c");
+            return pv2;
+        }
+        if (msym != null && name.length() > 0) {
             TextView t = new TextView(act);
-            double fs = b.optDouble("fs", 14);
             t.setIncludeFontPadding(false);
-            t.setText(b.getString("t"));
-            t.setTextSize(TypedValue.COMPLEX_UNIT_DIP, (float) fs);
-            t.setTypeface(tf(b.optInt("fw", 400), b.optInt("ff")));
+            t.setTypeface(msym);
+            t.setText(name);
+            t.setTextSize(TypedValue.COMPLEX_UNIT_DIP, (float) b.optDouble("fs", 24));
             t.setTextColor(b.optInt("c", 0xFFFFFFFF));
-            double ls = b.optDouble("ls", 0);
-            if (ls != 0) t.setLetterSpacing((float) (ls / fs));
-            int ml = b.optInt("ml", 1);
-            t.setGravity(Gravity.TOP | Gravity.START);
+            t.setGravity(Gravity.CENTER);
+            t.setSingleLine(true);
+            t.setFontFeatureSettings("'liga' 1");
+            return t;
+        }
+        return new View(act);
+    }
+
+    private View textBox(JSONObject b) throws Exception {
+        TextView t = new TextView(act);
+        double fs = b.optDouble("fs", 14);
+        t.setIncludeFontPadding(false);
+        t.setText(b.getString("t"));
+        t.setTextSize(TypedValue.COMPLEX_UNIT_DIP, (float) fs);
+        t.setTypeface(tf(b.optInt("fw", 400), b.optInt("ff")));
+        t.setTextColor(b.optInt("c", 0xFFFFFFFF));
+        double ls = b.optDouble("ls", 0);
+        if (ls != 0) t.setLetterSpacing((float) (ls / fs));
+        int ml = b.optInt("ml", 1);
+        t.setGravity(Gravity.TOP | Gravity.START);
+        if (ml > 1) {
             t.setMaxLines(ml);
-            if (ml > 1) {
-                Paint.FontMetrics fm = t.getPaint().getFontMetrics();
-                t.setLineSpacing(dp(b.optDouble("lh", fs * 1.2)) - (fm.descent - fm.ascent), 1f);
-                t.setEllipsize(TextUtils.TruncateAt.END);
-            } else {
-                t.setHorizontallyScrolling(true);
-            }
-            if (b.optInt("ul") == 1) t.setPaintFlags(t.getPaintFlags() | Paint.UNDERLINE_TEXT_FLAG);
-            JSONArray sh = b.optJSONArray("sh");
-            if (sh != null) t.setShadowLayer(dp(sh.getDouble(3)), dp(sh.getDouble(1)), dp(sh.getDouble(2)), sh.getInt(0));
-            v = t;
+            Paint.FontMetrics fm = t.getPaint().getFontMetrics();
+            t.setLineSpacing(dp(b.optDouble("lh", fs * 1.2)) - (fm.descent - fm.ascent), 1f);
+            t.setEllipsize(TextUtils.TruncateAt.END);
+        } else if (b.optInt("el") == 1) {
+            t.setSingleLine(true);
+            t.setEllipsize(TextUtils.TruncateAt.END);
         } else {
-            v = new View(act);
-            GradientDrawable d = new GradientDrawable();
-            if (b.has("g")) {
-                JSONArray g = b.getJSONArray("g");
-                d.setOrientation(ori(g.getInt(0)));
-                d.setColors(new int[]{g.getInt(1), g.getInt(2)});
-            } else {
-                d.setColor(b.optInt("bg", 0));
-            }
-            d.setCornerRadius(dp(b.optDouble("br", 0)));
-            if (b.has("bw")) d.setStroke(Math.max(1, px(b.getDouble("bw"))), b.getInt("bc"));
-            v.setBackground(d);
+            t.setMaxLines(1);
+            t.setHorizontallyScrolling(true);
         }
-        if (b.has("a")) {
-            final String a = b.optString("a"), ar = b.optString("ar");
-            v.setOnClickListener(new View.OnClickListener() {
-                @Override public void onClick(View x) { js("window._ppHm&&_ppHm.act(" + JSONObject.quote(a) + "," + JSONObject.quote(ar) + ")"); }
-            });
+        if (b.optInt("ul") == 1) t.setPaintFlags(t.getPaintFlags() | Paint.UNDERLINE_TEXT_FLAG);
+        JSONArray sh = b.optJSONArray("sh");
+        if (sh != null) t.setShadowLayer(dp(sh.getDouble(3)), dp(sh.getDouble(1)), dp(sh.getDouble(2)), sh.getInt(0));
+        return t;
+    }
+
+    private FrameLayout.LayoutParams lpFor(JSONObject b) {
+        int w = px(b.optDouble("w")), h = px(b.optDouble("h"));
+        if (b.has("t") && b.optInt("ml", 1) <= 1 && b.optInt("el") != 1) w += px(3);
+        FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(w, h);
+        lp.leftMargin = px(b.optDouble("x")); lp.topMargin = px(b.optDouble("y"));
+        return lp;
+    }
+
+    private void clearImgs(ViewGroup f) {
+        for (int i = 0; i < f.getChildCount(); i++) {
+            View c = f.getChildAt(i);
+            if (c instanceof ImageView) { try { Glide.with(act).clear(c); } catch (Throwable t) { } }
         }
-        return v;
     }
 
     private void addBoxes(FrameLayout f, JSONArray bx) {
         for (int i = 0; i < bx.length(); i++) {
-            try {
-                JSONObject b = bx.getJSONObject(i);
-                View v = makeBox(b);
-                if (v == null) continue;
-                int w = px(b.optDouble("w")), h = px(b.optDouble("h"));
-                if (b.has("t") && b.optInt("ml", 1) <= 1) w += px(3);
-                FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(w, h);
-                lp.leftMargin = px(b.optDouble("x")); lp.topMargin = px(b.optDouble("y"));
-                f.addView(v, lp);
-            } catch (Throwable t) { }
+            JSONObject b = bx.optJSONObject(i);
+            if (b == null) { f.addView(new View(act), new FrameLayout.LayoutParams(0, 0)); continue; }
+            f.addView(makeBox(b), lpFor(b));
         }
     }
 
@@ -314,8 +615,57 @@ public class HomeController {
     }
 
     private class PlainVH extends RecyclerView.ViewHolder {
-        PlainVH() { super(new FrameLayout(act)); }
-        void bind(Item it) { FrameLayout f = (FrameLayout) itemView; f.removeAllViews(); addBoxes(f, it.bx); }
+        final FrameLayout f;
+        String id = "", hsSig = "";
+        final ArrayList<String> sig = new ArrayList<String>();
+        HorizontalScrollView hsv;
+        PlainVH() { super(new FrameLayout(act)); f = (FrameLayout) itemView; }
+        void bind(Item it) {
+            String hs = it.hs == null ? "" : it.hs.toString();
+            boolean same = id.equals(it.id) && sig.size() == it.bx.length() && hsSig.equals(hs) && f.getChildCount() == it.bx.length() + (it.hs == null ? 0 : 1);
+            if (same) {
+                try {
+                    for (int i = 0; i < it.bx.length(); i++) {
+                        JSONObject b = it.bx.getJSONObject(i);
+                        String s = b.toString();
+                        if (s.equals(sig.get(i))) continue;
+                        JSONObject ob = new JSONObject(sig.get(i));
+                        View cur = f.getChildAt(i);
+                        if (b.has("hb") && ob.has("hb") && cur instanceof ImageView) {
+                            FrameLayout.LayoutParams lp = (FrameLayout.LayoutParams) cur.getLayoutParams();
+                            lp.width = px(b.optDouble("w")); lp.height = px(b.optDouble("h"));
+                            cur.setLayoutParams(lp);
+                            if (!ob.optString("hb").equals(b.optString("hb"))) loadHero((ImageView) cur, b.optString("hb"), lp.width, lp.height, true);
+                        } else {
+                            f.removeViewAt(i);
+                            f.addView(makeBox(b), i, lpFor(b));
+                        }
+                        sig.set(i, s);
+                    }
+                } catch (Throwable t) { same = false; }
+            }
+            if (!same) rebuild(it, hs);
+        }
+        void rebuild(Item it, String hs) {
+            clearImgs(f); f.removeAllViews(); sig.clear(); hsv = null;
+            addBoxes(f, it.bx);
+            for (int i = 0; i < it.bx.length(); i++) { JSONObject b = it.bx.optJSONObject(i); sig.add(b == null ? "" : b.toString()); }
+            if (it.hs != null) {
+                JSONObject h = it.hs;
+                HorizontalScrollView sv = new HorizontalScrollView(act);
+                sv.setHorizontalScrollBarEnabled(false);
+                sv.setOverScrollMode(View.OVER_SCROLL_NEVER);
+                FrameLayout in = new FrameLayout(act);
+                JSONArray hb = h.optJSONArray("bx");
+                if (hb != null) addBoxes(in, hb);
+                sv.addView(in, new FrameLayout.LayoutParams(px(h.optDouble("cw")), -1));
+                FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(px(h.optDouble("w")), px(h.optDouble("h")));
+                lp.leftMargin = px(h.optDouble("x")); lp.topMargin = px(h.optDouble("y"));
+                f.addView(sv, lp);
+                hsv = sv;
+            }
+            id = it.id; hsSig = hs;
+        }
     }
 
     private class RowVH extends RecyclerView.ViewHolder {
@@ -334,6 +684,7 @@ public class HomeController {
             inner.addOnScrollListener(new RecyclerView.OnScrollListener() {
                 long last = 0;
                 @Override public void onScrolled(RecyclerView r, int dx, int dy) {
+                    lastScrollAt = SystemClock.uptimeMillis();
                     Item it = cur;
                     if (it == null || !it.more || dx <= 0) return;
                     if (lm.findLastVisibleItemPosition() >= it.cards.size() - 4) {
@@ -348,6 +699,7 @@ public class HomeController {
             save();
             cur = it;
             FrameLayout f = (FrameLayout) itemView;
+            clearImgs(f);
             f.removeAllViews();
             addBoxes(f, it.bx);
             JSONObject rp = it.rp;
@@ -372,7 +724,7 @@ public class HomeController {
     }
 
     private class CardVH extends RecyclerView.ViewHolder {
-        final ImageView img; float rad = 6f; Item cur;
+        final ImageView img; float rad = 6f; Item cur; String pid = "";
         CardVH() {
             super(new FrameLayout(act));
             final FrameLayout f = (FrameLayout) itemView;
@@ -391,7 +743,8 @@ public class HomeController {
             });
         }
         void bind(Item it, JSONObject c) {
-            cur = it;
+            if (pvHolder == this) pvStop();
+            cur = it; pid = c.optString("d");
             FrameLayout f = (FrameLayout) itemView;
             JSONObject rp = it.rp;
             RecyclerView.LayoutParams lp = new RecyclerView.LayoutParams(px(rp.optDouble("cw")), px(rp.optDouble("ch")));
@@ -410,5 +763,130 @@ public class HomeController {
             JSONArray bx = c.optJSONArray("bx");
             if (bx != null) addBoxes(f, bx);
         }
+    }
+
+    private void pvIconSet() {
+        if (pvIcon == null) return;
+        pvIcon.ps.clear();
+        pvIcon.ps.add(PathParser.createPathFromPathData(pvMuted ? VOL_OFF : VOL_ON));
+        pvIcon.invalidate();
+    }
+
+    private void pvBuild() {
+        androidx.media3.exoplayer.DefaultLoadControl lc = new androidx.media3.exoplayer.DefaultLoadControl.Builder().setBufferDurationsMs(2000, 8000, 300, 800).build();
+        pv = new androidx.media3.exoplayer.ExoPlayer.Builder(act)
+            .setMediaSourceFactory(new androidx.media3.exoplayer.source.DefaultMediaSourceFactory(NetFactory.getCached(act.getApplicationContext())))
+            .setLoadControl(lc).build();
+        pv.addListener(new androidx.media3.common.Player.Listener() {
+            @Override public void onRenderedFirstFrame() {
+                try {
+                    androidx.media3.common.VideoSize vs = pv.getVideoSize();
+                    TextureView t = pvTex;
+                    if (t != null) {
+                        int vw = vs.width, vh = vs.height, W = t.getWidth(), H = t.getHeight();
+                        if (vw > 0 && vh > 0 && W > 0 && H > 0) {
+                            float sc = Math.max((float) W / vw, (float) H / vh);
+                            Matrix m = new Matrix();
+                            m.setScale(vw * sc / W, vh * sc / H, W / 2f, H / 2f);
+                            t.setTransform(m);
+                        }
+                        t.animate().alpha(1f).setDuration(400).start();
+                    }
+                    if (pvBtn != null) pvBtn.setVisibility(View.VISIBLE);
+                } catch (Throwable e) { }
+            }
+            @Override public void onPlaybackStateChanged(int st) {
+                if (st == androidx.media3.common.Player.STATE_ENDED) pvStop();
+            }
+            @Override public void onPlayerError(androidx.media3.common.PlaybackException e) { pvStop(); }
+        });
+    }
+
+    private void pvBegin(String id, String url, boolean muted) {
+        pvStop();
+        int pi = rowIndex("row-promoted");
+        if (pi < 0 || rv == null) return;
+        RecyclerView.ViewHolder vh = rv.findViewHolderForAdapterPosition(pi);
+        if (!(vh instanceof RowVH)) return;
+        RecyclerView in = ((RowVH) vh).inner;
+        CardVH target = null;
+        for (int c = 0; c < in.getChildCount(); c++) {
+            RecyclerView.ViewHolder ch = in.getChildViewHolder(in.getChildAt(c));
+            if (ch instanceof CardVH && id.equals(((CardVH) ch).pid)) { target = (CardVH) ch; break; }
+        }
+        if (target == null) return;
+        if (pv == null) pvBuild();
+        pvHolder = target; pvPid = id; pvMuted = muted; pvStartAt = SystemClock.uptimeMillis();
+        FrameLayout f = (FrameLayout) target.itemView;
+        pvTex = new TextureView(act);
+        pvTex.setAlpha(0f);
+        f.addView(pvTex, new FrameLayout.LayoutParams(-1, -1));
+        FrameLayout btn = new FrameLayout(act);
+        GradientDrawable g = new GradientDrawable();
+        g.setShape(GradientDrawable.OVAL); g.setColor(0x99000000);
+        btn.setBackground(g);
+        pvIcon = new PV(act); pvIcon.vb = 24f; pvIcon.fill = 0xFFFFFFFF;
+        btn.addView(pvIcon, new FrameLayout.LayoutParams(px(17.6), px(17.6), Gravity.CENTER));
+        FrameLayout.LayoutParams bl = new FrameLayout.LayoutParams(px(28.8), px(28.8));
+        bl.gravity = Gravity.BOTTOM | Gravity.END; bl.rightMargin = px(6.4); bl.bottomMargin = px(6.4);
+        btn.setVisibility(View.INVISIBLE);
+        btn.setOnClickListener(new View.OnClickListener() { @Override public void onClick(View x) { js("window._ppHm&&_ppHm.mute()"); } });
+        f.addView(btn, bl);
+        pvBtn = btn;
+        pvIconSet();
+        pv.setVolume(muted ? 0f : 1f);
+        pv.setVideoTextureView(pvTex);
+        int hs = url.indexOf('#');
+        pv.setMediaItem(androidx.media3.common.MediaItem.fromUri(hs >= 0 ? url.substring(0, hs) : url));
+        pv.prepare();
+        pv.setPlayWhenReady(true);
+    }
+
+    private void pvStop() {
+        pvPending = "";
+        if (pv != null) { try { pv.stop(); pv.clearMediaItems(); if (pvTex != null) pv.clearVideoTextureView(pvTex); } catch (Throwable t) { } }
+        if (pvHolder != null) {
+            try {
+                FrameLayout f = (FrameLayout) pvHolder.itemView;
+                if (pvTex != null) f.removeView(pvTex);
+                if (pvBtn != null) f.removeView(pvBtn);
+            } catch (Throwable t) { }
+        }
+        pvHolder = null; pvTex = null; pvBtn = null; pvIcon = null; pvPid = "";
+    }
+
+    private void pvCheck() {
+        try {
+            if (rv == null || rv.getVisibility() != View.VISIBLE) { if (pvHolder != null) pvStop(); return; }
+            long now = SystemClock.uptimeMillis();
+            int pi = rowIndex("row-promoted");
+            RecyclerView.ViewHolder vh = pi >= 0 ? rv.findViewHolderForAdapterPosition(pi) : null;
+            if (!(vh instanceof RowVH)) { if (pvHolder != null) pvStop(); played.clear(); candId = ""; return; }
+            RecyclerView in = ((RowVH) vh).inner;
+            Rect r = new Rect();
+            String best = ""; boolean any = false; float playRatio = -1f;
+            for (int c = 0; c < in.getChildCount(); c++) {
+                View v = in.getChildAt(c);
+                int w = v.getWidth(), h = v.getHeight();
+                if (w <= 0 || h <= 0 || !v.getGlobalVisibleRect(r)) continue;
+                float ratio = (r.width() * (float) r.height()) / ((float) w * h);
+                RecyclerView.ViewHolder ch = in.getChildViewHolder(v);
+                if (!(ch instanceof CardVH)) continue;
+                String pid = ((CardVH) ch).pid;
+                if (pid.length() == 0) continue;
+                if (ratio >= 0.6f) any = true;
+                if (pid.equals(pvPid)) playRatio = ratio;
+                if (best.length() == 0 && ratio >= 0.6f && !played.contains(pid)) best = pid;
+            }
+            if (!any) played.clear();
+            if (pvHolder != null) { if (playRatio < 0.5f || now - pvStartAt > 35000) pvStop(); return; }
+            if (pvPending.length() > 0) { if (now - pvReqAt > 6000) pvPending = ""; return; }
+            if (now - lastScrollAt < 250 || rv.getScrollState() != RecyclerView.SCROLL_STATE_IDLE || in.getScrollState() != RecyclerView.SCROLL_STATE_IDLE) { candId = ""; return; }
+            if (best.length() == 0) { candId = ""; return; }
+            if (!best.equals(candId)) { candId = best; candSince = now; return; }
+            if (now - candSince < 200) return;
+            pvPending = best; pvReqAt = now; played.add(best); candId = "";
+            js("window._ppHm&&_ppHm.prev(" + JSONObject.quote(best) + ")");
+        } catch (Throwable t) { }
     }
 }
