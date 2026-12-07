@@ -159,6 +159,8 @@ public class HomeController {
         } });
     }
 
+    @JavascriptInterface public void toast(final String m) { act.runOnUiThread(new Runnable() { @Override public void run() { try { android.widget.Toast.makeText(act, m, android.widget.Toast.LENGTH_SHORT).show(); } catch (Throwable t) { } } }); }
+
     @JavascriptInterface public void refreshDone() { act.runOnUiThread(new Runnable() { @Override public void run() { busyPtr = false; hidePtr(); } }); }
 
     @JavascriptInterface public void hide() {
