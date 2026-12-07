@@ -159,6 +159,8 @@ public class HomeController {
         } });
     }
 
+    @JavascriptInterface public void refreshDone() { act.runOnUiThread(new Runnable() { @Override public void run() { busyPtr = false; hidePtr(); } }); }
+
     @JavascriptInterface public void hide() {
         act.runOnUiThread(new Runnable() { @Override public void run() { doHide(); } });
     }
@@ -227,7 +229,7 @@ public class HomeController {
         ptr.setTag("ppHomePtr");
         ptr.setVisibility(View.GONE);
         FrameLayout.LayoutParams pl = new FrameLayout.LayoutParams(px(44), px(44));
-        pl.gravity = Gravity.TOP | Gravity.CENTER_HORIZONTAL;
+        pl.gravity = Gravity.TOP | Gravity.START;
         par.addView(ptr, par.indexOfChild(rv) + 1, pl);
         rv.addOnScrollListener(new RecyclerView.OnScrollListener() {
             @Override public void onScrolled(RecyclerView r, int dx, int dy) {
@@ -343,7 +345,7 @@ public class HomeController {
     private class PtrView extends View {
         final Paint pb = new Paint(Paint.ANTI_ALIAS_FLAG), pt = new Paint(Paint.ANTI_ALIAS_FLAG), pr = new Paint(Paint.ANTI_ALIAS_FLAG), pa = new Paint(Paint.ANTI_ALIAS_FLAG);
         final Path arrow = PathParser.createPathFromPathData("M12 5v14M6 13l6 6 6-6");
-        float prog = 0f; boolean rdy = false, spinning = false;
+        float prog = 0f; boolean rdy = false, spinning = false; float rot = 0f; android.animation.ValueAnimator rotAnim;
         PtrView(Context c) {
             super(c);
             pb.setColor(0xFF1C1C1C);
@@ -357,16 +359,22 @@ public class HomeController {
             prog = Math.min(1f, p / 80f); rdy = prog >= 1f;
             float s = 0.7f + 0.3f * prog;
             setScaleX(s); setScaleY(s);
-            setTranslationY(dp(46 + p));
+            setTranslationY(dp(46 + p)); setTranslationX((getParent() instanceof View ? ((View) getParent()).getWidth() : 0) / 2f - px(44) / 2f);
             setAlpha(p > 2f ? 1f : 0f);
             invalidate();
         }
         void spin(boolean on) {
-            spinning = on; clearAnimation();
+            spinning = on;
+            if (rotAnim != null) { rotAnim.cancel(); rotAnim = null; }
+            rot = 0f;
             if (on) {
-                RotateAnimation ra = new RotateAnimation(0f, 360f, Animation.RELATIVE_TO_SELF, 0.5f, Animation.RELATIVE_TO_SELF, 0.5f);
-                ra.setDuration(800); ra.setRepeatCount(Animation.INFINITE); ra.setInterpolator(new LinearInterpolator());
-                startAnimation(ra);
+                rotAnim = android.animation.ValueAnimator.ofFloat(0f, 360f);
+                rotAnim.setDuration(800); rotAnim.setRepeatCount(android.animation.ValueAnimator.INFINITE);
+                rotAnim.setInterpolator(new android.view.animation.LinearInterpolator());
+                rotAnim.addUpdateListener(new android.animation.ValueAnimator.AnimatorUpdateListener() {
+                    @Override public void onAnimationUpdate(android.animation.ValueAnimator va) { rot = (Float) va.getAnimatedValue(); invalidate(); }
+                });
+                rotAnim.start();
             }
             invalidate();
         }
@@ -376,7 +384,7 @@ public class HomeController {
             cv.drawCircle(c, c, r, pt);
             pr.setColor(rdy ? 0xFFF0C030 : 0xFFFFFFFF);
             RectF rf = new RectF(c - r, c - r, c + r, c + r);
-            if (spinning) { cv.drawArc(rf, -90f, 270f, false, pr); return; }
+            if (spinning) { cv.drawArc(rf, -90f + rot, 270f, false, pr); return; }
             cv.drawArc(rf, -90f, 360f * prog, false, pr);
             cv.save();
             cv.translate(c - 9 * d, c - 9 * d);
