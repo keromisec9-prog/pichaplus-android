@@ -424,6 +424,16 @@ public class HomeController {
         }
         @Override public boolean onTouchEvent(MotionEvent e) {
             int a = e.getActionMasked();
+            if (a == MotionEvent.ACTION_MOVE && !fwd && !pulling && down != null) {
+                float d0 = getResources().getDisplayMetrics().density;
+                float mx = e.getX() - x0, my = e.getY() - y0;
+                if (armed) {
+                    if (my < -6 * d0 || (Math.abs(mx) > 10 * d0 && Math.abs(mx) > Math.abs(my) * 0.6f)) armed = false;
+                    else if (my > 40 * d0) { pulling = true; ptr.spin(false); ptr.setPull(0f); ptr.setVisibility(View.VISIBLE); }
+                }
+                if (!pulling && fwdOk && Math.abs(mx) > 8 * d0 && Math.abs(mx) > Math.abs(my) * 1.2f) { fwd = true; toWeb(down); }
+                if (fwd || pulling) { MotionEvent c0 = MotionEvent.obtain(e); c0.setAction(MotionEvent.ACTION_CANCEL); super.onTouchEvent(c0); c0.recycle(); }
+            }
             if (fwd) { toWeb(e); if (a == MotionEvent.ACTION_UP || a == MotionEvent.ACTION_CANCEL) fwd = false; return true; }
             if (pulling) {
                 float d = getResources().getDisplayMetrics().density;
