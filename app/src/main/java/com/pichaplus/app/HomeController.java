@@ -204,6 +204,59 @@ public class HomeController {
         } });
     }
 
+    private FrameLayout skelView; private android.animation.ValueAnimator skelAnim;
+    private final Runnable skelOff = new Runnable() { @Override public void run() {
+        hd.removeCallbacks(skelOff);
+        if (skelAnim != null) { skelAnim.cancel(); skelAnim = null; }
+        final FrameLayout v = skelView; skelView = null;
+        if (v == null) return;
+        v.animate().alpha(0f).setDuration(150).withEndAction(new Runnable() { @Override public void run() { try { ((ViewGroup) v.getParent()).removeView(v); } catch (Throwable t) { } } }).start();
+    } };
+    private void skelBlk(FrameLayout c, double x, double y, double w, double h, double r, boolean oval) {
+        View v = new View(act);
+        GradientDrawable d = new GradientDrawable(); d.setColor(0xFF262626);
+        if (oval) d.setShape(GradientDrawable.OVAL); else d.setCornerRadius(dp(r));
+        v.setBackground(d);
+        FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(px(w), px(h));
+        lp.leftMargin = px(x); lp.topMargin = px(y); c.addView(v, lp);
+    }
+    private void skelShow() {
+        try {
+            if (skelView != null) return;
+            ViewGroup root = (ViewGroup) act.findViewById(android.R.id.content);
+            if (root == null) return;
+            double W = act.getResources().getDisplayMetrics().widthPixels / act.getResources().getDisplayMetrics().density;
+            FrameLayout bg = new FrameLayout(act); bg.setBackgroundColor(0xFF181818); bg.setClickable(true);
+            final FrameLayout in = new FrameLayout(act);
+            bg.addView(in, new FrameLayout.LayoutParams(-1, -1));
+            skelBlk(in, 0, 0, W, 330, 0, false);
+            skelBlk(in, 14, 26, 44, 44, 0, true);
+            skelBlk(in, 16, 168, W * 0.55, 30, 6, false);
+            skelBlk(in, 16, 204, W * 0.45, 14, 6, false);
+            skelBlk(in, 16, 230, W - 32, 12, 6, false);
+            skelBlk(in, 16, 249, (W - 32) * 0.9, 12, 6, false);
+            skelBlk(in, 16, 268, (W - 32) * 0.6, 12, 6, false);
+            skelBlk(in, 16, 292, 146, 40, 20, false);
+            skelBlk(in, 173, 294, 38, 38, 0, true); skelBlk(in, 216, 294, 38, 38, 0, true); skelBlk(in, 259, 294, 38, 38, 0, true);
+            skelBlk(in, 16, 380, 56, 14, 6, false); skelBlk(in, 86, 380, 90, 14, 6, false); skelBlk(in, W - 110, 380, 94, 14, 6, false);
+            skelBlk(in, 16, 425, 107, 46, 10, false); skelBlk(in, 123, 425, 107, 46, 10, false);
+            skelBlk(in, 16, 475, 107, 46, 10, false); skelBlk(in, 123, 475, 107, 46, 10, false);
+            skelBlk(in, 263, 421, 62, 62, 0, true);
+            skelBlk(in, 16, 645, 150, 22, 6, false);
+            for (int i = 0; i < 4; i++) skelBlk(in, 16 + i * 97, 678, 89, 140, 6, false);
+            skelView = bg;
+            root.addView(bg, new FrameLayout.LayoutParams(-1, -1));
+            skelAnim = android.animation.ValueAnimator.ofFloat(0.55f, 1f);
+            skelAnim.setDuration(700); skelAnim.setRepeatCount(android.animation.ValueAnimator.INFINITE); skelAnim.setRepeatMode(android.animation.ValueAnimator.REVERSE);
+            skelAnim.addUpdateListener(new android.animation.ValueAnimator.AnimatorUpdateListener() {
+                @Override public void onAnimationUpdate(android.animation.ValueAnimator va) { in.setAlpha((Float) va.getAnimatedValue()); }
+            });
+            skelAnim.start();
+            hd.removeCallbacks(skelOff); hd.postDelayed(skelOff, 4000);
+        } catch (Throwable t) { skelView = null; }
+    }
+    @JavascriptInterface public void skelHide() { act.runOnUiThread(skelOff); }
+
     @JavascriptInterface public void hide() {
         act.runOnUiThread(new Runnable() { @Override public void run() { doHide(); } });
     }
@@ -824,7 +877,7 @@ public class HomeController {
             f.setOnClickListener(new View.OnClickListener() {
                 @Override public void onClick(View v) {
                     int p = getAdapterPosition();
-                    if (p >= 0 && cur != null) js("window._ppHm&&_ppHm.tap(" + JSONObject.quote(cur.id) + "," + p + ")");
+                    if (p >= 0 && cur != null) { skelShow(); js("window._ppHm&&_ppHm.tap(" + JSONObject.quote(cur.id) + "," + p + ")"); }
                 }
             });
         }
