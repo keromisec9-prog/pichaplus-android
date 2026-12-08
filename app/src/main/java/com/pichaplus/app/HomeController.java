@@ -163,83 +163,41 @@ public class HomeController {
 
     @JavascriptInterface public void refreshDone() { act.runOnUiThread(new Runnable() { @Override public void run() { busyPtr = false; hidePtr(); } }); }
 
-    private android.widget.FrameLayout menuView;
+    private FrameLayout menuView;
     private void menuClose() {
-        if (menuView != null) { try { ((android.view.ViewGroup) menuView.getParent()).removeView(menuView); } catch (Throwable t) { } menuView = null; }
-    }
-    private void menuAct(String k) { menuClose(); js("window._ppMenuAct&&_ppMenuAct(" + JSONObject.quote(k) + ")"); }
-    private View menuDivider() {
-        View v = new View(act); v.setBackgroundColor(0x22FFFFFF);
-        android.widget.LinearLayout.LayoutParams lp = new android.widget.LinearLayout.LayoutParams(-1, Math.max(1, px(0.5)));
-        lp.topMargin = px(4); lp.bottomMargin = px(4); v.setLayoutParams(lp); return v;
-    }
-    private View menuRow(String label, String right, final String key, int color) {
-        android.widget.LinearLayout r = new android.widget.LinearLayout(act);
-        r.setOrientation(android.widget.LinearLayout.HORIZONTAL); r.setGravity(Gravity.CENTER_VERTICAL);
-        r.setPadding(px(16), px(13), px(16), px(13));
-        android.widget.TextView t = new android.widget.TextView(act);
-        t.setText(label); t.setTextColor(color); t.setTextSize(16f);
-        r.addView(t, new android.widget.LinearLayout.LayoutParams(0, -2, 1f));
-        if (right != null && right.length() > 0) {
-            android.widget.TextView c = new android.widget.TextView(act);
-            c.setText(right); c.setTextColor(0xFFF0C030); c.setTextSize(16f); c.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
-            r.addView(c);
-        }
-        r.setClickable(true);
-        r.setOnClickListener(new View.OnClickListener() { @Override public void onClick(View v) { menuAct(key); } });
-        return r;
+        if (menuView != null) { try { ((ViewGroup) menuView.getParent()).removeView(menuView); } catch (Throwable t) { } menuView = null; }
     }
     @JavascriptInterface public void menuHide() { act.runOnUiThread(new Runnable() { @Override public void run() { menuClose(); } }); }
     @JavascriptInterface public void menu(final String json) {
         act.runOnUiThread(new Runnable() { @Override public void run() {
             if (menuView != null) { menuClose(); return; }
             try {
-                if (rv == null || !(rv.getParent() instanceof android.widget.FrameLayout)) { js("window._ppMenuFail&&_ppMenuFail()"); return; }
+                if (rv == null || !(rv.getParent() instanceof FrameLayout)) { js("window._ppMenuFail&&_ppMenuFail()"); return; }
                 JSONObject o = new JSONObject(json);
-                android.view.ViewGroup.MarginLayoutParams m = (android.view.ViewGroup.MarginLayoutParams) rv.getLayoutParams();
-                android.widget.FrameLayout scrim = new android.widget.FrameLayout(act);
+                JSONArray bx = o.getJSONArray("bx");
+                ViewGroup.MarginLayoutParams m = (ViewGroup.MarginLayoutParams) rv.getLayoutParams();
+                FrameLayout scrim = new FrameLayout(act);
                 scrim.setClickable(true);
                 scrim.setOnClickListener(new View.OnClickListener() { @Override public void onClick(View v) { menuClose(); } });
-                android.widget.LinearLayout card = new android.widget.LinearLayout(act);
-                card.setOrientation(android.widget.LinearLayout.VERTICAL); card.setClickable(true);
-                GradientDrawable bg = new GradientDrawable(); bg.setColor(0xFF1C1C1C); bg.setCornerRadius(px(10)); bg.setStroke(Math.max(1, px(1)), 0xFF333333);
-                card.setBackground(bg);
-                // plan header
-                android.widget.LinearLayout hd0 = new android.widget.LinearLayout(act);
-                hd0.setOrientation(android.widget.LinearLayout.HORIZONTAL); hd0.setGravity(Gravity.CENTER_VERTICAL);
-                hd0.setPadding(px(16), px(16), px(16), px(12));
-                if (o.optBoolean("subbed")) {
-                    android.widget.TextView cr = new android.widget.TextView(act);
-                    GradientDrawable cg = new GradientDrawable(); cg.setShape(GradientDrawable.OVAL); cg.setColor(0xFFF0C030); cr.setBackground(cg);
-                    cr.setText("\u265B"); cr.setTextColor(0xFF111111); cr.setTextSize(20f); cr.setGravity(Gravity.CENTER);
-                    hd0.addView(cr, new android.widget.LinearLayout.LayoutParams(px(42), px(42)));
+                FrameLayout card = new FrameLayout(act);
+                card.setClickable(true);
+                for (int i = 0; i < bx.length(); i++) {
+                    JSONObject b = bx.optJSONObject(i);
+                    if (b == null) continue;
+                    View v = makeBox(b);
+                    if (b.has("mi")) {
+                        final int mi = b.getInt("mi");
+                        v.setClickable(true);
+                        v.setOnClickListener(new View.OnClickListener() { @Override public void onClick(View x) { menuClose(); js("window._ppMenuTap&&_ppMenuTap(" + mi + ")"); } });
+                    }
+                    card.addView(v, lpFor(b));
                 }
-                android.widget.LinearLayout tx = new android.widget.LinearLayout(act); tx.setOrientation(android.widget.LinearLayout.VERTICAL);
-                android.widget.TextView t1 = new android.widget.TextView(act); t1.setText(o.optString("t")); t1.setTextColor(0xFFFFFFFF); t1.setTextSize(17f); t1.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
-                tx.addView(t1);
-                if (o.optString("s").length() > 0) { android.widget.TextView t2 = new android.widget.TextView(act); t2.setText(o.optString("s")); t2.setTextColor(0xFFF0C030); t2.setTextSize(14f); tx.addView(t2); }
-                if (o.optString("s2").length() > 0) { android.widget.TextView t3 = new android.widget.TextView(act); t3.setText(o.optString("s2")); t3.setTextColor(0xFF9A9A9A); t3.setTextSize(12f); tx.addView(t3); }
-                android.widget.LinearLayout.LayoutParams tlp = new android.widget.LinearLayout.LayoutParams(0, -2, 1f); tlp.leftMargin = px(o.optBoolean("subbed") ? 12 : 0);
-                hd0.addView(tx, tlp);
-                hd0.setClickable(true);
-                hd0.setOnClickListener(new View.OnClickListener() { @Override public void onClick(View v) { menuAct("plan"); } });
-                card.addView(hd0);
-                card.addView(menuDivider());
-                card.addView(menuRow("My List", null, "list", 0xFFE6E6E6));
-                card.addView(menuRow("Watch History", null, "hist", 0xFFE6E6E6));
-                card.addView(menuDivider());
-                if (o.optString("coin").length() > 0) card.addView(menuRow("Coins", o.optString("coin"), "coins", 0xFFE6E6E6));
-                card.addView(menuRow("Manage Plan", "\u203A", "plan", 0xFFE6E6E6));
-                if (o.optBoolean("acct")) card.addView(menuRow("Account Settings", "\u203A", "acct", 0xFFE6E6E6));
-                card.addView(menuRow("Studio", null, "studio", 0xFFE6E6E6));
-                card.addView(menuDivider());
-                card.addView(menuRow("Sign Out", null, "out", 0xFFE6E6E6));
-                android.widget.FrameLayout.LayoutParams clp = new android.widget.FrameLayout.LayoutParams(px(258), -2);
-                clp.leftMargin = px(32); clp.topMargin = px(0);
+                FrameLayout.LayoutParams clp = new FrameLayout.LayoutParams(px(o.optDouble("w")), px(o.optDouble("h")));
+                clp.leftMargin = px(o.optDouble("x")); clp.topMargin = px(o.optDouble("y")) - m.topMargin;
                 scrim.addView(card, clp);
-                android.widget.FrameLayout.LayoutParams slp = new android.widget.FrameLayout.LayoutParams(-1, m.height);
+                FrameLayout.LayoutParams slp = new FrameLayout.LayoutParams(-1, m.height);
                 slp.topMargin = m.topMargin;
-                ((android.widget.FrameLayout) rv.getParent()).addView(scrim, slp);
+                ((FrameLayout) rv.getParent()).addView(scrim, slp);
                 menuView = scrim;
             } catch (Throwable t) { menuView = null; js("window._ppMenuFail&&_ppMenuFail()"); }
         } });
