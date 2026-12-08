@@ -1017,7 +1017,7 @@ public class HomeController {
                 } catch (Throwable e) { }
             }
             @Override public void onPlaybackStateChanged(int st) {
-                if (st == androidx.media3.common.Player.STATE_ENDED) pvStop();
+                { pvEnded = true; pvStop(); }
             }
             @Override public void onPlayerError(androidx.media3.common.PlaybackException e) { pvStop(); }
         });
@@ -1063,6 +1063,8 @@ public class HomeController {
         pv.setPlayWhenReady(true);
     }
 
+    private boolean pvEnded = false; private long pvAdvAt = 0;
+
     private void pvStop() {
         pvPending = "";
         if (pv != null) { try { pv.stop(); pv.clearMediaItems(); if (pvTex != null) pv.clearVideoTextureView(pvTex); } catch (Throwable t) { } }
@@ -1103,7 +1105,25 @@ public class HomeController {
             if (pvHolder != null) { if (playRatio < 0.5f || now - pvStartAt > 35000) pvStop(); return; }
             if (pvPending.length() > 0) { if (now - pvReqAt > 6000) pvPending = ""; return; }
             if (now - lastScrollAt < 250 || rv.getScrollState() != RecyclerView.SCROLL_STATE_IDLE || in.getScrollState() != RecyclerView.SCROLL_STATE_IDLE) { candId = ""; return; }
-            if (best.length() == 0) { candId = ""; return; }
+            if (best.length() > 0) pvEnded = false;
+            if (best.length() == 0) {
+                candId = "";
+                if (pvEnded && now - pvAdvAt > 1200) {
+                    pvEnded = false; pvAdvAt = now;
+                    try {
+                        LinearLayoutManager ilm = (LinearLayoutManager) in.getLayoutManager();
+                        int n = in.getAdapter() != null ? in.getAdapter().getItemCount() : 0;
+                        int tgt = ilm.findLastVisibleItemPosition() + 1;
+                        if (tgt >= n) { played.clear(); tgt = 0; }
+                        androidx.recyclerview.widget.LinearSmoothScroller sc = new androidx.recyclerview.widget.LinearSmoothScroller(act) {
+                            @Override protected int getHorizontalSnapPreference() { return SNAP_TO_START; }
+                        };
+                        sc.setTargetPosition(tgt);
+                        ilm.startSmoothScroll(sc);
+                    } catch (Throwable t) { }
+                }
+                return;
+            }
             if (!best.equals(candId)) { candId = best; candSince = now; return; }
             if (now - candSince < 200) return;
             pvPending = best; pvReqAt = now; played.add(best); candId = "";
