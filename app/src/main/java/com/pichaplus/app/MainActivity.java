@@ -704,6 +704,7 @@ public class MainActivity extends AppCompatActivity {
     private void ppHideSplash() {
         if (ppSplashGone) return;
         ppSplashGone = true;
+        try { if (ppHome != null) ppHome.splashGone(); } catch (Throwable ignored) {}
         final android.webkit.WebView w = ppSplashWv;
         if (w == null) return;
         w.animate().alpha(0f).setDuration(350).withEndAction(() -> {

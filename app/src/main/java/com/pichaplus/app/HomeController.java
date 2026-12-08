@@ -286,11 +286,33 @@ public class HomeController {
         skelAnim.start();
         hd.removeCallbacks(skelOff); hd.postDelayed(skelOff, 4000);
     }
+    private boolean skelPending = false;
+    public void splashGone() {
+        act.runOnUiThread(new Runnable() { @Override public void run() {
+            if (!skelPending) return;
+            skelPending = false;
+            final long t0 = SystemClock.uptimeMillis();
+            final Runnable[] poll = new Runnable[1];
+            poll[0] = new Runnable() { @Override public void run() {
+                if (SystemClock.uptimeMillis() - t0 > 30000) { skelOff.run(); return; }
+                try {
+                    web.evaluateJavascript("(function(){try{return !!document.querySelector('#main .card:not(.skeleton-card)')}catch(e){return false}})()",
+                        new android.webkit.ValueCallback<String>() { @Override public void onReceiveValue(String v) {
+                            if ("true".equals(v)) { skelOff.run(); return; }
+                            if (skelView == null) skelHome();
+                            else { hd.removeCallbacks(skelOff); hd.postDelayed(skelOff, 4000); }
+                            hd.postDelayed(poll[0], 150);
+                        } });
+                } catch (Throwable t) { }
+            } };
+            hd.post(poll[0]);
+        } });
+    }
     @JavascriptInterface public void skelHome() {
         act.runOnUiThread(new Runnable() { @Override public void run() {
             try {
                 if (skelView != null) return;
-                if (act instanceof MainActivity && ((MainActivity) act).ppSplashUp()) return;
+                if (act instanceof MainActivity && ((MainActivity) act).ppSplashUp()) { skelPending = true; return; }
                 double W = act.getResources().getDisplayMetrics().widthPixels / act.getResources().getDisplayMetrics().density;
                 FrameLayout bg = new FrameLayout(act); bg.setBackgroundColor(0xFF0B0B0B); bg.setClickable(true);
                 FrameLayout in = new FrameLayout(act);
