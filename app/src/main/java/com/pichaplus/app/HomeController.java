@@ -1017,7 +1017,7 @@ public class HomeController {
                 } catch (Throwable e) { }
             }
             @Override public void onPlaybackStateChanged(int st) {
-                { pvEnded = true; pvStop(); }
+                if (st == androidx.media3.common.Player.STATE_ENDED) { pvEnded = true; pvStop(); }
             }
             @Override public void onPlayerError(androidx.media3.common.PlaybackException e) { pvStop(); }
         });
