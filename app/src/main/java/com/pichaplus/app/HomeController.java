@@ -966,6 +966,24 @@ public class HomeController {
         @Override public void onBindViewHolder(CardVH h, int i) { h.bind(it, it.cards.get(i)); }
     }
 
+    private class PosterRetry implements com.bumptech.glide.request.RequestListener<Drawable> {
+        final ImageView v; final String url; final int n;
+        PosterRetry(ImageView v, String url, int n) { this.v = v; this.url = url; this.n = n; v.setTag(url); }
+        @Override public boolean onLoadFailed(com.bumptech.glide.load.engine.GlideException e, Object model, com.bumptech.glide.request.target.Target<Drawable> t, boolean first) {
+            if (n >= 8) return false;
+            final int next = n + 1;
+            v.postDelayed(new Runnable() { @Override public void run() {
+                try {
+                    if (!url.equals(v.getTag()) || v.getDrawable() != null) return;
+                    if (v.getWidth() <= 0 || v.getHeight() <= 0) { new PosterRetry(v, url, next).onLoadFailed(null, null, null, false); return; }
+                    Glide.with(act).load(url).listener(new PosterRetry(v, url, next)).override(v.getWidth(), v.getHeight()).centerCrop().into(v);
+                } catch (Throwable x) { }
+            } }, 1500L * next);
+            return false;
+        }
+        @Override public boolean onResourceReady(Drawable r, Object model, com.bumptech.glide.request.target.Target<Drawable> t, com.bumptech.glide.load.DataSource ds, boolean first) { return false; }
+    }
+
     private class CardVH extends RecyclerView.ViewHolder {
         final ImageView img; float rad = 6f; Item cur; String pid = "";
         CardVH() {
@@ -998,7 +1016,7 @@ public class HomeController {
             f.invalidateOutline();
             while (f.getChildCount() > 1) f.removeViewAt(1);
             String u = c.optString("i");
-            if (u.length() > 0) Glide.with(act).load(u).override(px(rp.optDouble("cw")), px(rp.optDouble("ch"))).centerCrop().transition(com.bumptech.glide.load.resource.drawable.DrawableTransitionOptions.withCrossFade(180)).into(img);
+            if (u.length() > 0) Glide.with(act).load(u).listener(new PosterRetry(img, u, 0)).override(px(rp.optDouble("cw")), px(rp.optDouble("ch"))).centerCrop().transition(com.bumptech.glide.load.resource.drawable.DrawableTransitionOptions.withCrossFade(180)).into(img);
             else img.setImageDrawable(null);
             double fl = c.optDouble("f", 1);
             if (fl < 1) { int g = (int) Math.round(fl * 255); img.setColorFilter(new LightingColorFilter(0xFF000000 | (g << 16) | (g << 8) | g, 0)); }
