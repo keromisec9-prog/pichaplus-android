@@ -648,7 +648,7 @@ public class HomeController {
             if (b.has("a")) {
                 final String a = b.optString("a"), ar = b.optString("ar");
                 v.setOnClickListener(new View.OnClickListener() {
-                    @Override public void onClick(View x) { js("window._ppHm&&_ppHm.act(" + JSONObject.quote(a) + "," + JSONObject.quote(ar) + ")"); }
+                    @Override public void onClick(View x) { if ("info".equals(a)) skelShow(); js("window._ppHm&&_ppHm.act(" + JSONObject.quote(a) + "," + JSONObject.quote(ar) + ")"); }
                 });
             }
             return v;
