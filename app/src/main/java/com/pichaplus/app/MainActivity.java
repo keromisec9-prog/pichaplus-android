@@ -682,6 +682,13 @@ public class MainActivity extends AppCompatActivity {
         ppH.post(() -> { if (isConnected()) ppLoadHome(); });
         ppH.postDelayed(() -> { if (isConnected()) ppLoadHome(); }, 3000);
         ppH.postDelayed(this::ppPoll, 300);
+        ppH.post(() -> ppRestoreTry(0));
+    }
+
+    private void ppRestoreTry(int n) {
+        if (ppSplashGone || isFinishing() || n > 30) return;
+        if (ppHome != null) { ppHome.restoreCached(); return; }
+        ppH.postDelayed(() -> ppRestoreTry(n + 1), 100);
     }
 
     private void ppPoll() {
@@ -692,10 +699,10 @@ public class MainActivity extends AppCompatActivity {
         if (u != null && u.startsWith(OFFLINE_URL)) ppReady = true;
         if (!ppReady && u != null && webView != null) {
             webView.evaluateJavascript(
-                "(function(){try{return !document.getElementById('app-splash')&&!!document.querySelector('.card:not(.skeleton-card)')}catch(e){return false}})()",
+                "(function(){try{return !document.getElementById('app-splash')&&(!!document.querySelector('.card:not(.skeleton-card)')||(" + (ppHome != null && ppHome.cachedShown()) + "&&!!document.getElementById('bottomNav')))}catch(e){return false}})()",
                 ppVal -> { if ("true".equals(ppVal)) ppReady = true; });
         }
-        if (ppReady && age >= 5500) { ppHideSplash(); return; }
+        if (ppReady && age >= (ppHome != null && ppHome.cachedShown() ? 2500 : 5500)) { ppHideSplash(); return; }
         ppH.postDelayed(this::ppPoll, 150);
     }
 

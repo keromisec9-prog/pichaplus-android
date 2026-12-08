@@ -106,6 +106,10 @@ public class HomeController {
     private float dp(double v) { return TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, (float) v, act.getResources().getDisplayMetrics()); }
     private int px(double v) { return Math.round(dp(v)); }
     private void js(final String code) {
+        if (cachedMode) {
+            if (code.contains("_ppHm.tap(") || code.contains("_ppHm.act(")) { pendingJs = code; return; }
+            if (code.contains("_ppHm.prev(")) { pvPending = ""; played.clear(); return; }
+        }
         web.post(new Runnable() { @Override public void run() { try { web.evaluateJavascript(code, null); } catch (Throwable t) { } } });
     }
     private void fail(final String why) {
@@ -133,12 +137,61 @@ public class HomeController {
 
     @JavascriptInterface public boolean available() { return true; }
     @JavascriptInterface public int version() { return 3; }
+    private boolean cachedMode = false; private long cacheAt = 0, lastSaveAt = 0; private String pendingJs = null;
+    public boolean cachedShown() { return cachedMode; }
+    private void saveGeo(float top, float h, int color) {
+        try { act.getSharedPreferences("picha_home_cache", 0).edit().putFloat("top", top).putFloat("h", h).putInt("nav", color).apply(); } catch (Throwable t) { }
+    }
+    private void saveSpec(final String json) {
+        long now = SystemClock.uptimeMillis();
+        if (json == null || json.length() < 200 || now - lastSaveAt < 2000) return;
+        lastSaveAt = now;
+        new Thread(new Runnable() { @Override public void run() {
+            try {
+                java.io.File d = act.getFilesDir();
+                java.io.File t = new java.io.File(d, "home_spec.tmp"), f = new java.io.File(d, "home_spec.json");
+                java.io.FileOutputStream os = new java.io.FileOutputStream(t);
+                try { os.write(json.getBytes("UTF-8")); } finally { os.close(); }
+                if (!t.renameTo(f)) { f.delete(); t.renameTo(f); }
+            } catch (Throwable x) { }
+        } }).start();
+    }
+    private void liveArrived() {
+        if (!cachedMode) return;
+        cachedMode = false;
+        final String c = pendingJs; pendingJs = null;
+        if (c != null) hd.postDelayed(new Runnable() { @Override public void run() { js(c); } }, 700);
+    }
+    public void restoreCached() {
+        new Thread(new Runnable() { @Override public void run() {
+            try {
+                java.io.File f = new java.io.File(act.getFilesDir(), "home_spec.json");
+                if (!f.exists()) return;
+                android.content.SharedPreferences sp = act.getSharedPreferences("picha_home_cache", 0);
+                final float t = sp.getFloat("top", 0f), hh = sp.getFloat("h", 0f); final int nv = sp.getInt("nav", 0);
+                if (hh < 200f) return;
+                java.io.FileInputStream is = new java.io.FileInputStream(f);
+                java.io.ByteArrayOutputStream bo = new java.io.ByteArrayOutputStream();
+                try { byte[] buf = new byte[16384]; int n; while ((n = is.read(buf)) > 0) bo.write(buf, 0, n); } finally { is.close(); }
+                final JSONObject o = new JSONObject(bo.toString("UTF-8"));
+                act.runOnUiThread(new Runnable() { @Override public void run() {
+                    try {
+                        if (cachedMode || (rv != null && rv.getVisibility() == View.VISIBLE)) return;
+                        applyData(o);
+                        cachedMode = true; cacheAt = SystemClock.uptimeMillis();
+                        show(t, hh, nv);
+                    } catch (Throwable x) { cachedMode = false; }
+                } });
+            } catch (Throwable x) { }
+        } }).start();
+    }
+
     @JavascriptInterface public void alive() { lastAlive = SystemClock.uptimeMillis(); }
 
     @JavascriptInterface public void data(final String json) {
         try {
             final JSONObject o = new JSONObject(json);
-            act.runOnUiThread(new Runnable() { @Override public void run() { try { applyData(o); } catch (Throwable t) { fail("data " + t); } } });
+            act.runOnUiThread(new Runnable() { @Override public void run() { try { applyData(o); saveSpec(json); liveArrived(); } catch (Throwable t) { fail("data " + t); } } });
         } catch (Throwable t) { fail("json " + t); }
     }
 
@@ -147,6 +200,7 @@ public class HomeController {
             try {
                 ensure();
                 lastAlive = SystemClock.uptimeMillis();
+                saveGeo(top, h, color);
                 FrameLayout.LayoutParams lp = (FrameLayout.LayoutParams) rv.getLayoutParams();
                 lp.topMargin = px(top); lp.height = px(h); navPx = px(color); rv.setClipToPadding(false); rv.setPadding(rv.getPaddingLeft(), rv.getPaddingTop(), rv.getPaddingRight(), Math.max(rv.getPaddingBottom(), navPx)); navShow = navHidden ? 0f : 1f; rv.post(new Runnable() { @Override public void run() { applyNavClip(); } });
                 rv.setLayoutParams(lp);
@@ -295,15 +349,10 @@ public class HomeController {
             final Runnable[] poll = new Runnable[1];
             poll[0] = new Runnable() { @Override public void run() {
                 if (SystemClock.uptimeMillis() - t0 > 30000) { skelOff.run(); return; }
-                try {
-                    web.evaluateJavascript("(function(){try{return !!document.querySelector('#main .card:not(.skeleton-card)')}catch(e){return false}})()",
-                        new android.webkit.ValueCallback<String>() { @Override public void onReceiveValue(String v) {
-                            if ("true".equals(v)) { skelOff.run(); return; }
-                            if (skelView == null) skelHome();
-                            else { hd.removeCallbacks(skelOff); hd.postDelayed(skelOff, 4000); }
-                            hd.postDelayed(poll[0], 150);
-                        } });
-                } catch (Throwable t) { }
+                if (rv != null && rv.getVisibility() == View.VISIBLE) { skelOff.run(); return; }
+                if (skelView == null) skelHome();
+                else { hd.removeCallbacks(skelOff); hd.postDelayed(skelOff, 4000); }
+                hd.postDelayed(poll[0], 150);
             } };
             hd.post(poll[0]);
         } });
@@ -379,6 +428,7 @@ public class HomeController {
 
     private final Runnable watch = new Runnable() { @Override public void run() {
         if (rv == null || rv.getVisibility() != View.VISIBLE) return;
+        if (cachedMode) { if (SystemClock.uptimeMillis() - cacheAt < 30000) lastAlive = SystemClock.uptimeMillis(); else cachedMode = false; }
         if (SystemClock.uptimeMillis() - lastAlive > 2000) { doHide(); js("window._ppHm&&_ppHm.gone&&_ppHm.gone()"); return; }
         hd.postDelayed(this, 700);
     } };
