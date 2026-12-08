@@ -161,6 +161,20 @@ public class HomeController {
 
     @JavascriptInterface public void toast(final String m) { act.runOnUiThread(new Runnable() { @Override public void run() { try { android.widget.Toast.makeText(act, m, android.widget.Toast.LENGTH_SHORT).show(); } catch (Throwable t) { } } }); }
 
+    @JavascriptInterface public void scrollToRow(final String id) {
+        act.runOnUiThread(new Runnable() { @Override public void run() {
+            try {
+                int i = rowIndex(id);
+                if (i < 0 || rv == null) return;
+                androidx.recyclerview.widget.LinearSmoothScroller s = new androidx.recyclerview.widget.LinearSmoothScroller(act) {
+                    @Override protected int getVerticalSnapPreference() { return SNAP_TO_START; }
+                };
+                s.setTargetPosition(i);
+                rv.getLayoutManager().startSmoothScroll(s);
+            } catch (Throwable t) { }
+        } });
+    }
+
     @JavascriptInterface public void refreshDone() { act.runOnUiThread(new Runnable() { @Override public void run() { busyPtr = false; hidePtr(); } }); }
 
     private FrameLayout menuView;
