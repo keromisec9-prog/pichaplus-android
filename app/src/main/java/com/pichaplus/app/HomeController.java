@@ -290,6 +290,7 @@ public class HomeController {
         act.runOnUiThread(new Runnable() { @Override public void run() {
             try {
                 if (skelView != null) return;
+                if (act instanceof MainActivity && ((MainActivity) act).ppSplashUp()) return;
                 double W = act.getResources().getDisplayMetrics().widthPixels / act.getResources().getDisplayMetrics().density;
                 FrameLayout bg = new FrameLayout(act); bg.setBackgroundColor(0xFF0B0B0B); bg.setClickable(true);
                 FrameLayout in = new FrameLayout(act);

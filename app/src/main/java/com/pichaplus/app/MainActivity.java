@@ -699,6 +699,8 @@ public class MainActivity extends AppCompatActivity {
         ppH.postDelayed(this::ppPoll, 150);
     }
 
+    public boolean ppSplashUp() { return !ppSplashGone; }
+
     private void ppHideSplash() {
         if (ppSplashGone) return;
         ppSplashGone = true;
