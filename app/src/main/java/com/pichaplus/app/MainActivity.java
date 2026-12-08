@@ -400,7 +400,8 @@ public class MainActivity extends AppCompatActivity {
         webView.addJavascriptInterface(new PichaJSBridge(), "PichaApp");
         ppShorts = new ShortsController(this, webView);
         webView.addJavascriptInterface(ppShorts, "PichaShorts");
-        webView.addJavascriptInterface(new HomeController(this, webView), "PichaHome");
+        ppHome = new HomeController(this, webView);
+        webView.addJavascriptInterface(ppHome, "PichaHome");
         CastHelper dlnaCast = new CastHelper(this, webView);
         webView.addJavascriptInterface(dlnaCast, "PichaChromecast");
         if (castButton != null) dlnaCast.attach(castButton);
@@ -1111,10 +1112,12 @@ public class MainActivity extends AppCompatActivity {
 
     private long ppLastBack = 0;
     private android.widget.Toast ppBackToast;
+    private HomeController ppHome;
     private long ppRetryAt = 0;
 
     @Override
     public void onBackPressed() {
+        if (ppHome != null && ppHome.closeMenuIfOpen()) return;
         webView.evaluateJavascript(
             "(function(){try{return !!(window.__ppShareClose&&window.__ppShareClose())||!!(window.__ppCrBackKey&&window.__ppCrBackKey());}catch(e){return false;}})()",
             new android.webkit.ValueCallback<String>() {

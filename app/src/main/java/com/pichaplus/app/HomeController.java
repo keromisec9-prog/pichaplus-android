@@ -167,6 +167,7 @@ public class HomeController {
     private void menuClose() {
         if (menuView != null) { try { ((ViewGroup) menuView.getParent()).removeView(menuView); } catch (Throwable t) { } menuView = null; }
     }
+    boolean closeMenuIfOpen() { if (menuView == null) return false; menuClose(); return true; }
     @JavascriptInterface public void menuHide() { act.runOnUiThread(new Runnable() { @Override public void run() { menuClose(); } }); }
     @JavascriptInterface public void menu(final String json) {
         act.runOnUiThread(new Runnable() { @Override public void run() {
