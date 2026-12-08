@@ -451,9 +451,24 @@ public class HomeController {
             else { old.state = null; if (old.ca != null) old.ca.notifyDataSetChanged(); }
             ni.add(old);
         }
+        final ArrayList<Item> oldL = new ArrayList<Item>(items);
+        final ArrayList<Item> newL = new ArrayList<Item>(ni);
         items.clear(); items.addAll(ni);
-        if (structure) ad.notifyDataSetChanged();
-        else for (Integer p : changed) ad.notifyItemChanged(p);
+        try {
+            if (rv != null && rv.getItemAnimator() instanceof androidx.recyclerview.widget.SimpleItemAnimator)
+                ((androidx.recyclerview.widget.SimpleItemAnimator) rv.getItemAnimator()).setSupportsChangeAnimations(false);
+        } catch (Throwable t) { }
+        if (structure) {
+            androidx.recyclerview.widget.DiffUtil.calculateDiff(new androidx.recyclerview.widget.DiffUtil.Callback() {
+                @Override public int getOldListSize() { return oldL.size(); }
+                @Override public int getNewListSize() { return newL.size(); }
+                @Override public boolean areItemsTheSame(int o, int n) { return oldL.get(o).id.equals(newL.get(n).id) && oldL.get(o).k.equals(newL.get(n).k); }
+                @Override public boolean areContentsTheSame(int o, int n) {
+                    Item x = oldL.get(o), y = newL.get(n);
+                    return x == y || (x.hsig.equals(y.hsig) && x.csig.equals(y.csig));
+                }
+            }).dispatchUpdatesTo(ad);
+        } else for (Integer p : changed) ad.notifyItemChanged(p);
     }
 
     private int rowIndex(String id) {
