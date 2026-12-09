@@ -181,7 +181,7 @@ public class FeedController {
     private void shOpen(String title, int sv, int lk) {
         shBuild();
         if (shRoot == null) return;
-        fvInst = this; fvStop(); sheetOn = true;
+        fvInst = this; sheetOn = true;
         shTitle.setText(title);
         shState(sv, lk, "", "");
         shRoot.setVisibility(View.VISIBLE);
@@ -347,7 +347,7 @@ public class FeedController {
     private void fvCheck() {
         try {
             if (rv == null || rv.getVisibility() != View.VISIBLE) { if (fvHolder != null) fvStop(); return; }
-            if (sheetOn) return;
+            
             if (fvHolder != null && fvTex != null && fvTex.getParent() == null) fvStop();
             long now = android.os.SystemClock.uptimeMillis();
             String best = ""; int bestTv = 0; float playRatio = -1f; boolean any = false;
@@ -459,23 +459,17 @@ public class FeedController {
                 FrameLayout.LayoutParams lp = (FrameLayout.LayoutParams) rv.getLayoutParams();
                 lp.topMargin = px(top); lp.height = px(h);
                 rv.setLayoutParams(lp);
-                rv.setVisibility(View.VISIBLE);
+                if (rv.getVisibility() != View.VISIBLE) { rv.animate().cancel(); rv.setAlpha(0f); rv.setVisibility(View.VISIBLE); rv.animate().alpha(1f).setStartDelay(40).setDuration(140).start(); }
                 rv.removeCallbacks(fvTick); rv.postDelayed(fvTick, 500);
+                navPx = px(color);
                 js("window._ppFeedNatOn=true;try{_faPause()}catch(e){}");
                 fvNavApply();
-                try {
-                    web.evaluateJavascript("(function(){var n=document.getElementById('bottomNav');return n?Math.round(n.getBoundingClientRect().height):0})()", new android.webkit.ValueCallback<String>() {
-                        @Override public void onReceiveValue(String s) {
-                            try { int d = Integer.parseInt(s.replace("\"", "").trim()); if (d > 0) { navPx = px(d); fvNavApply(); } } catch (Throwable t) { }
-                        }
-                    });
-                } catch (Throwable t) { }
             } catch (Throwable t) { fail(); }
         } });
     }
 
     @JavascriptInterface public void hide() {
-        act.runOnUiThread(new Runnable() { @Override public void run() { if (rv != null) { rv.setVisibility(View.GONE); fvStop(); shHide(); if (navAnim != null) navAnim.cancel(); navShow = 1f; rv.setClipBounds(null); js("window._ppFeedNatOn=false;try{_faResume()}catch(e){}"); } if (navHid) { navHid = false; js("window._ppNavHome2&&_ppNavHome2(0)"); } } });
+        act.runOnUiThread(new Runnable() { @Override public void run() { if (rv != null) { rv.setVisibility(View.GONE); fvStop(); shHide(); if (navAnim != null) navAnim.cancel(); navShow = 1f; rv.setClipBounds(null);  } if (navHid) { navHid = false; js("window._ppNavHome2&&_ppNavHome2(0)"); } } });
     }
 
     private void ensure() {
