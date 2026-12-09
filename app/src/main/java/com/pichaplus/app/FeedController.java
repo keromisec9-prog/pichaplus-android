@@ -546,9 +546,10 @@ public class FeedController {
     }
 
     @JavascriptInterface public void hide() {
-        act.runOnUiThread(new Runnable() { @Override public void run() { if (rv != null) { rv.setVisibility(View.GONE); if (fvPid.length() > 0) fvPlayed.remove(fvPid); fvStop(); shHide(); try { com.bumptech.glide.Glide.get(act).clearMemory(); } catch (Throwable t) { } topBtnSync(); if (navAnim != null) navAnim.cancel(); navShow = 1f; rv.setClipBounds(null);  } if (navHid) { navHid = false; js("window._ppNavHome2&&_ppNavHome2(0)"); } } });
+        act.runOnUiThread(new Runnable() { @Override public void run() { if (rv != null) { rv.setVisibility(View.GONE); if (fvPid.length() > 0) fvPlayed.remove(fvPid); fvStop(); shHide(); try { com.bumptech.glide.Glide.get(act).trimMemory(android.content.ComponentCallbacks2.TRIM_MEMORY_UI_HIDDEN); } catch (Throwable t) { } topBtnSync(); if (navAnim != null) navAnim.cancel(); navShow = 1f; rv.setClipBounds(null);  } if (navHid) { navHid = false; js("window._ppNavHome2&&_ppNavHome2(0)"); } } });
     }
 
+    private boolean topDragged = false;
     private FrameLayout topBtn;
     private void topBtnSync() {
         try {
@@ -567,12 +568,40 @@ public class FeedController {
                     try { rv.stopScroll(); if (flm.findFirstVisibleItemPosition() > 10) rv.scrollToPosition(10); rv.smoothScrollToPosition(0); } catch (Throwable t) { }
                 } });
                 b.setVisibility(View.GONE);
+                final int slop = android.view.ViewConfiguration.get(act).getScaledTouchSlop();
+                b.setOnTouchListener(new View.OnTouchListener() {
+                    float ox, oy, sx, sy; boolean drag;
+                    @Override public boolean onTouch(View v, android.view.MotionEvent e) {
+                        ViewGroup p = (ViewGroup) v.getParent();
+                        int a = e.getActionMasked();
+                        if (a == android.view.MotionEvent.ACTION_DOWN) {
+                            sx = e.getRawX(); sy = e.getRawY(); ox = v.getX() - sx; oy = v.getY() - sy; drag = false;
+                            v.animate().scaleX(0.92f).scaleY(0.92f).setDuration(80).start();
+                            if (p != null) p.requestDisallowInterceptTouchEvent(true);
+                            return true;
+                        }
+                        if (a == android.view.MotionEvent.ACTION_MOVE) {
+                            if (!drag && Math.abs(e.getRawX() - sx) + Math.abs(e.getRawY() - sy) > slop) { drag = true; topDragged = true; }
+                            if (drag && p != null) {
+                                v.setX(Math.max(0f, Math.min(e.getRawX() + ox, p.getWidth() - v.getWidth())));
+                                v.setY(Math.max(0f, Math.min(e.getRawY() + oy, p.getHeight() - v.getHeight())));
+                            }
+                            return true;
+                        }
+                        if (a == android.view.MotionEvent.ACTION_UP || a == android.view.MotionEvent.ACTION_CANCEL) {
+                            v.animate().scaleX(1f).scaleY(1f).setDuration(100).start();
+                            if (!drag && a == android.view.MotionEvent.ACTION_UP) v.performClick();
+                            return true;
+                        }
+                        return true;
+                    }
+                });
                 ((FrameLayout) rv.getParent()).addView(b, new FrameLayout.LayoutParams(px(44), px(44), Gravity.BOTTOM | Gravity.END));
                 topBtn = b;
             }
             FrameLayout.LayoutParams lp = (FrameLayout.LayoutParams) topBtn.getLayoutParams();
             int bm = navPx + px(16), rm = px(14);
-            if (lp.bottomMargin != bm || lp.rightMargin != rm) { lp.bottomMargin = bm; lp.rightMargin = rm; topBtn.setLayoutParams(lp); }
+            if (!topDragged && (lp.bottomMargin != bm || lp.rightMargin != rm)) { lp.bottomMargin = bm; lp.rightMargin = rm; topBtn.setLayoutParams(lp); }
             int vs = want ? View.VISIBLE : View.GONE;
             if (topBtn.getVisibility() != vs) topBtn.setVisibility(vs);
         } catch (Throwable t) { }
