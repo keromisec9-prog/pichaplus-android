@@ -419,6 +419,7 @@ public class FeedController {
         fvPlayer.setPlayWhenReady(true);
     }
     private void fvCheck() {
+        topBtnSync();
         try {
             if (rv == null || rv.getVisibility() != View.VISIBLE) { if (fvHolder != null) fvStop(); return; }
             fpGone();
@@ -545,9 +546,37 @@ public class FeedController {
     }
 
     @JavascriptInterface public void hide() {
-        act.runOnUiThread(new Runnable() { @Override public void run() { if (rv != null) { rv.setVisibility(View.GONE); if (fvPid.length() > 0) fvPlayed.remove(fvPid); fvStop(); shHide(); try { com.bumptech.glide.Glide.get(act).clearMemory(); } catch (Throwable t) { } if (navAnim != null) navAnim.cancel(); navShow = 1f; rv.setClipBounds(null);  } if (navHid) { navHid = false; js("window._ppNavHome2&&_ppNavHome2(0)"); } } });
+        act.runOnUiThread(new Runnable() { @Override public void run() { if (rv != null) { rv.setVisibility(View.GONE); if (fvPid.length() > 0) fvPlayed.remove(fvPid); fvStop(); shHide(); try { com.bumptech.glide.Glide.get(act).clearMemory(); } catch (Throwable t) { } topBtnSync(); if (navAnim != null) navAnim.cancel(); navShow = 1f; rv.setClipBounds(null);  } if (navHid) { navHid = false; js("window._ppNavHome2&&_ppNavHome2(0)"); } } });
     }
 
+    private FrameLayout topBtn;
+    private void topBtnSync() {
+        try {
+            if (rv == null) return;
+            boolean want = rv.getVisibility() == View.VISIBLE && flm != null && flm.findFirstVisibleItemPosition() > 2;
+            if (topBtn == null) {
+                if (!want || !(rv.getParent() instanceof FrameLayout)) return;
+                FrameLayout b = new FrameLayout(act);
+                GradientDrawable g = new GradientDrawable();
+                g.setShape(GradientDrawable.OVAL); g.setColor(0xEB1B1B1B); g.setStroke(px(1), 0x33FFFFFF);
+                b.setBackground(g);
+                PV ic = new PV(act); ic.vb = 24f; ic.fill = 0xFFFFFFFF;
+                try { ic.ps.add(PathParser.createPathFromPathData("M12 8l-6 6 1.41 1.41L12 10.83l4.59 4.58L18 14z")); } catch (Throwable t) { }
+                b.addView(ic, new FrameLayout.LayoutParams(px(26), px(26), Gravity.CENTER));
+                b.setOnClickListener(new View.OnClickListener() { @Override public void onClick(View x) {
+                    try { rv.stopScroll(); if (flm.findFirstVisibleItemPosition() > 10) rv.scrollToPosition(10); rv.smoothScrollToPosition(0); } catch (Throwable t) { }
+                } });
+                b.setVisibility(View.GONE);
+                ((FrameLayout) rv.getParent()).addView(b, new FrameLayout.LayoutParams(px(44), px(44), Gravity.BOTTOM | Gravity.END));
+                topBtn = b;
+            }
+            FrameLayout.LayoutParams lp = (FrameLayout.LayoutParams) topBtn.getLayoutParams();
+            int bm = navPx + px(16), rm = px(14);
+            if (lp.bottomMargin != bm || lp.rightMargin != rm) { lp.bottomMargin = bm; lp.rightMargin = rm; topBtn.setLayoutParams(lp); }
+            int vs = want ? View.VISIBLE : View.GONE;
+            if (topBtn.getVisibility() != vs) topBtn.setVisibility(vs);
+        } catch (Throwable t) { }
+    }
     private void ensure() {
         if (rv != null) return;
         fonts();
