@@ -45,6 +45,154 @@ public class FeedController {
     private long lastMore = 0;
     private boolean navHid = false;
 
+    private FrameLayout shRoot; private android.widget.LinearLayout shSheet;
+    private TextView shTitle, shLbl1, shLbl2, shN1, shN2, shIcPlay, shIcLike;
+    private FvIc shIcList;
+    private boolean sheetOn = false;
+    private static final String BM_PATH = "M6 3h12v18l-6-4-6 4V3z";
+    private static final String BM_PLUS = "M12 7v6M9 10h6";
+    private static final String BM_CHECK = "M9 9.5l2 2 4-4";
+    private class FvIc extends View {
+        final ArrayList<Path> ps = new ArrayList<Path>(); final ArrayList<int[]> st = new ArrayList<int[]>();
+        final Paint pa = new Paint(Paint.ANTI_ALIAS_FLAG);
+        FvIc(Context c) { super(c); }
+        void clear() { ps.clear(); st.clear(); }
+        void add(String d, int fill, int stroke) { try { ps.add(PathParser.createPathFromPathData(d)); st.add(new int[]{fill, stroke}); } catch (Throwable t) { } invalidate(); }
+        @Override protected void onDraw(Canvas c) {
+            float s = getWidth() / 24f;
+            c.scale(s, s);
+            for (int i = 0; i < ps.size(); i++) {
+                int[] q = st.get(i);
+                if (q[0] != 0) { pa.setStyle(Paint.Style.FILL); pa.setColor(q[0]); c.drawPath(ps.get(i), pa); }
+                if (q[1] != 0) { pa.setStyle(Paint.Style.STROKE); pa.setStrokeWidth(2f); pa.setStrokeJoin(Paint.Join.ROUND); pa.setStrokeCap(Paint.Cap.ROUND); pa.setColor(q[1]); c.drawPath(ps.get(i), pa); }
+            }
+        }
+    }
+    private TextView shGlyph(String name) {
+        TextView t = new TextView(act);
+        t.setIncludeFontPadding(false);
+        if (msym != null) t.setTypeface(msym);
+        t.setText(name);
+        t.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 24f);
+        t.setTextColor(0xFFFFFFFF);
+        t.setGravity(Gravity.CENTER);
+        t.setSingleLine(true);
+        t.setFontFeatureSettings("'liga' 1");
+        return t;
+    }
+    private android.widget.LinearLayout shRow(View icon, TextView lbl, TextView pill, final String a) {
+        android.widget.LinearLayout r = new android.widget.LinearLayout(act);
+        r.setOrientation(android.widget.LinearLayout.HORIZONTAL);
+        r.setGravity(Gravity.CENTER_VERTICAL);
+        r.setPadding(px(20), px(14), px(20), px(14));
+        r.addView(icon, new android.widget.LinearLayout.LayoutParams(px(24), px(24)));
+        lbl.setIncludeFontPadding(false);
+        lbl.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 16f);
+        lbl.setTextColor(0xFFFFFFFF);
+        lbl.setTypeface(tf(400, 0));
+        lbl.setSingleLine(true);
+        android.widget.LinearLayout.LayoutParams ll = new android.widget.LinearLayout.LayoutParams(0, -2, 1f);
+        ll.leftMargin = px(16);
+        r.addView(lbl, ll);
+        if (pill != null) {
+            pill.setIncludeFontPadding(false);
+            pill.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 12.5f);
+            pill.setTypeface(tf(600, 0));
+            pill.setPadding(px(10), px(3), px(10), px(3));
+            pill.setVisibility(View.GONE);
+            r.addView(pill, new android.widget.LinearLayout.LayoutParams(-2, -2));
+        }
+        r.setOnClickListener(new View.OnClickListener() { @Override public void onClick(View x) {
+            if ("play".equals(a)) shHide();
+            js("window._ppFeedSheet&&_ppFeedSheet.act(" + JSONObject.quote(a) + ")");
+        } });
+        return r;
+    }
+    private void shBuild() {
+        if (shRoot != null) return;
+        ViewGroup root = (ViewGroup) act.findViewById(android.R.id.content);
+        if (root == null) return;
+        FrameLayout rt = new FrameLayout(act);
+        rt.setVisibility(View.GONE);
+        View scrim = new View(act);
+        scrim.setBackgroundColor(0x8C000000);
+        scrim.setOnClickListener(new View.OnClickListener() { @Override public void onClick(View x) { shHide(); js("window._ppFeedSheet&&_ppFeedSheet.close()"); } });
+        rt.addView(scrim, new FrameLayout.LayoutParams(-1, -1));
+        android.widget.LinearLayout sh = new android.widget.LinearLayout(act);
+        sh.setOrientation(android.widget.LinearLayout.VERTICAL);
+        GradientDrawable bg = new GradientDrawable();
+        bg.setColor(0xFF212121);
+        float rr = dp(16);
+        bg.setCornerRadii(new float[]{rr, rr, rr, rr, 0f, 0f, 0f, 0f});
+        sh.setBackground(bg);
+        sh.setPadding(0, px(8), 0, px(12));
+        sh.setClickable(true);
+        shTitle = new TextView(act);
+        shTitle.setIncludeFontPadding(false);
+        shTitle.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 14.4f);
+        shTitle.setTypeface(tf(600, 0));
+        shTitle.setTextColor(0xB3FFFFFF);
+        shTitle.setSingleLine(true);
+        shTitle.setEllipsize(TextUtils.TruncateAt.END);
+        shTitle.setPadding(px(20), px(12), px(20), px(12));
+        sh.addView(shTitle, new android.widget.LinearLayout.LayoutParams(-1, -2));
+        shIcPlay = shGlyph("play_arrow");
+        TextView pl = new TextView(act); pl.setText("Play");
+        sh.addView(shRow(shIcPlay, pl, null, "play"), new android.widget.LinearLayout.LayoutParams(-1, -2));
+        shIcList = new FvIc(act); shLbl1 = new TextView(act); shN1 = new TextView(act);
+        sh.addView(shRow(shIcList, shLbl1, shN1, "list"), new android.widget.LinearLayout.LayoutParams(-1, -2));
+        shIcLike = shGlyph("favorite"); shLbl2 = new TextView(act); shN2 = new TextView(act);
+        sh.addView(shRow(shIcLike, shLbl2, shN2, "like"), new android.widget.LinearLayout.LayoutParams(-1, -2));
+        rt.addView(sh, new FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM));
+        root.addView(rt, new FrameLayout.LayoutParams(-1, -1));
+        shRoot = rt; shSheet = sh;
+    }
+    private void shPill(TextView p, String txt, boolean on, int col) {
+        if (txt == null || txt.length() == 0) { p.setVisibility(View.GONE); return; }
+        p.setText(txt); p.setVisibility(View.VISIBLE);
+        GradientDrawable g = new GradientDrawable();
+        g.setCornerRadius(dp(5));
+        g.setColor(on ? ((col & 0x00FFFFFF) | 0x24000000) : 0x14FFFFFF);
+        p.setBackground(g);
+        p.setTextColor(on ? col : 0xB8FFFFFF);
+    }
+    private void shState(int sv, int lk, String sN, String lN) {
+        if (shRoot == null) return;
+        shIcList.clear();
+        if (sv == 1) { shIcList.add(BM_PATH, 0xFFFFFFFF, 0xFFFFFFFF); shIcList.add(BM_CHECK, 0, 0xFF212121); }
+        else { shIcList.add(BM_PATH, 0, 0xFFFFFFFF); shIcList.add(BM_PLUS, 0, 0xFFFFFFFF); }
+        shLbl1.setText(sv == 1 ? "Remove from My List" : "Add to My List");
+        shPill(shN1, sN, sv == 1, 0xFFE5B93C);
+        shIcLike.setTextColor(lk == 1 ? 0xFFFF3B5C : 0xFFFFFFFF);
+        if (android.os.Build.VERSION.SDK_INT >= 26) { try { shIcLike.setFontVariationSettings("'FILL' " + lk); } catch (Throwable t) { } }
+        shLbl2.setText(lk == 1 ? "Unlike" : "Like");
+        shPill(shN2, lN, lk == 1, 0xFFFF3B5C);
+    }
+    private void shOpen(String title, int sv, int lk) {
+        shBuild();
+        if (shRoot == null) return;
+        fvStop(); sheetOn = true;
+        shTitle.setText(title);
+        shState(sv, lk, "", "");
+        shRoot.setVisibility(View.VISIBLE);
+        shSheet.setTranslationY(shSheet.getHeight() > 0 ? shSheet.getHeight() : px(300));
+        shSheet.animate().translationY(0f).setDuration(180).start();
+    }
+    private void shHide() {
+        sheetOn = false;
+        if (shRoot != null) { shSheet.animate().cancel(); shRoot.setVisibility(View.GONE); }
+    }
+    @JavascriptInterface public void sheetOpen(final String title, final int sv, final int lk) {
+        act.runOnUiThread(new Runnable() { @Override public void run() { try { shOpen(title, sv, lk); } catch (Throwable t) { } } });
+    }
+    @JavascriptInterface public void sheetState(final int sv, final int lk, final String sN, final String lN) {
+        act.runOnUiThread(new Runnable() { @Override public void run() { try { if (sheetOn) shState(sv, lk, sN, lN); } catch (Throwable t) { } } });
+    }
+    @JavascriptInterface public void sheetClose() {
+        act.runOnUiThread(new Runnable() { @Override public void run() { shHide(); } });
+    }
+
+
     private int navPx = 0; private float navShow = 1f; private android.animation.ValueAnimator navAnim;
     private void applyNavClip() {
         if (rv == null) return;
@@ -189,6 +337,7 @@ public class FeedController {
     private void fvCheck() {
         try {
             if (rv == null || rv.getVisibility() != View.VISIBLE) { if (fvHolder != null) fvStop(); return; }
+            if (sheetOn) return;
             if (fvHolder != null && fvTex != null && fvTex.getParent() == null) fvStop();
             long now = android.os.SystemClock.uptimeMillis();
             String best = ""; int bestTv = 0; float playRatio = -1f; boolean any = false;
@@ -316,7 +465,7 @@ public class FeedController {
     }
 
     @JavascriptInterface public void hide() {
-        act.runOnUiThread(new Runnable() { @Override public void run() { if (rv != null) { rv.setVisibility(View.GONE); fvStop(); if (navAnim != null) navAnim.cancel(); navShow = 1f; rv.setClipBounds(null); js("window._ppFeedNatOn=false;try{_faResume()}catch(e){}"); } if (navHid) { navHid = false; js("window._ppNavHome2&&_ppNavHome2(0)"); } } });
+        act.runOnUiThread(new Runnable() { @Override public void run() { if (rv != null) { rv.setVisibility(View.GONE); fvStop(); shHide(); if (navAnim != null) navAnim.cancel(); navShow = 1f; rv.setClipBounds(null); js("window._ppFeedNatOn=false;try{_faResume()}catch(e){}"); } if (navHid) { navHid = false; js("window._ppNavHome2&&_ppNavHome2(0)"); } } });
     }
 
     private void ensure() {
