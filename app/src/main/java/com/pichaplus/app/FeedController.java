@@ -595,9 +595,9 @@ public class FeedController {
         int oldN = items.size();
         ArrayList<Item> ni = new ArrayList<Item>();
         ArrayList<Integer> changed = new ArrayList<Integer>();
-        boolean append = ia.length() >= oldN;
-        for (int i = 0; i < ia.length(); i++) {
-            Item n = new Item(ia.getJSONObject(i));
+        int from = o.optInt("from", 0); if (from > oldN) { js("window._ppFn&&_ppFn.resync()"); return; } boolean append = from + ia.length() >= oldN; for (int z = 0; z < from; z++) ni.add(items.get(z));
+        for (int j = 0; j < ia.length(); j++) { final int i = from + j;
+            Item n = new Item(ia.getJSONObject(j));
             Item old = null;
             if (i < oldN) {
                 Item x = items.get(i);
