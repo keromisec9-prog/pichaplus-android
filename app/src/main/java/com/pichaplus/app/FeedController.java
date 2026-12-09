@@ -45,6 +45,62 @@ public class FeedController {
     private long lastMore = 0;
     private boolean navHid = false;
 
+    private class FeedRv extends RecyclerView {
+        float x0, y0; boolean fwd, fwdOk, navBlock; android.view.MotionEvent down;
+        FeedRv(Context c) { super(c); }
+        private boolean inRow(float x, float y) {
+            View ch = findChildViewUnder(x, y);
+            if (ch == null) return false;
+            RecyclerView.ViewHolder vh = getChildViewHolder(ch);
+            float ly = y - ch.getTop();
+            if (vh instanceof ChipsVH) return true;
+            if (vh instanceof RowVH) { View in = ((RowVH) vh).inner; return in.getParent() != null && ly >= in.getTop() && ly <= in.getBottom(); }
+            return false;
+        }
+        private void toWeb(android.view.MotionEvent e) {
+            android.view.MotionEvent m = android.view.MotionEvent.obtain(e);
+            m.offsetLocation(getLeft() - web.getLeft(), getTop() - web.getTop());
+            try { web.dispatchTouchEvent(m); } catch (Throwable t) { }
+            m.recycle();
+        }
+        @Override public boolean dispatchTouchEvent(android.view.MotionEvent e) {
+            int am = e.getActionMasked();
+            if (am == android.view.MotionEvent.ACTION_DOWN) navBlock = navPx > 0 && e.getY() > getHeight() - navPx * navShow;
+            if (navBlock) { if (am == android.view.MotionEvent.ACTION_UP || am == android.view.MotionEvent.ACTION_CANCEL) navBlock = false; return false; }
+            return super.dispatchTouchEvent(e);
+        }
+        @Override public boolean onInterceptTouchEvent(android.view.MotionEvent e) {
+            int a = e.getActionMasked();
+            float d = getResources().getDisplayMetrics().density;
+            if (a == android.view.MotionEvent.ACTION_DOWN) {
+                if (down != null) { down.recycle(); down = null; }
+                down = android.view.MotionEvent.obtain(e);
+                x0 = e.getX(); y0 = e.getY(); fwd = false;
+                fwdOk = !inRow(x0, y0) && x0 > 24 * d && x0 < getWidth() - 24 * d;
+            } else if (a == android.view.MotionEvent.ACTION_MOVE) {
+                if (fwd) return true;
+                float dx = e.getX() - x0, dy = e.getY() - y0;
+                if (fwdOk && Math.abs(dx) > 8 * d && Math.abs(dx) > Math.abs(dy) * 1.2f) {
+                    fwd = true;
+                    if (down != null) toWeb(down);
+                    toWeb(e);
+                    return true;
+                }
+            }
+            return super.onInterceptTouchEvent(e);
+        }
+        @Override public boolean onTouchEvent(android.view.MotionEvent e) {
+            int a = e.getActionMasked();
+            if (fwd) {
+                toWeb(e);
+                if (a == android.view.MotionEvent.ACTION_UP || a == android.view.MotionEvent.ACTION_CANCEL) { fwd = false; if (down != null) { down.recycle(); down = null; } }
+                return true;
+            }
+            return super.onTouchEvent(e);
+        }
+    }
+
+
     private FrameLayout shRoot; private android.widget.LinearLayout shSheet;
     private TextView shTitle, shLbl1, shLbl2, shN1, shN2;
     private FvIc shIcList, shIcPlay, shIcLike;
@@ -475,7 +531,7 @@ public class FeedController {
     private void ensure() {
         if (rv != null) return;
         fonts();
-        rv = new RecyclerView(act);
+        rv = new FeedRv(act);
         flm = new LinearLayoutManager(act);
         rv.setLayoutManager(flm);
         rv.setOverScrollMode(View.OVER_SCROLL_NEVER);
