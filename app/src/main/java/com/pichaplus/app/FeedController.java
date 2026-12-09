@@ -443,7 +443,7 @@ public class FeedController {
                 if (ratio > 0.1f && warmN < 2 && !fvWarm.contains(x.pv) && !fvPlayed.contains(x.pv)) { fvWarm.add(x.pv); warmN++; js("window._ppFnPrev&&_ppFnPrev.warm(" + JSONObject.quote(x.pv) + "," + x.tv + ")"); }
             }
             if (!any) { fvPlayed.clear(); fvWarm.clear(); }
-            if (fvHolder != null) { if (playRatio < 0.5f || now - fvStart > 100000) fvStop(); return; }
+            if (fvHolder != null) { if (playRatio < 0.5f) { fvPlayed.remove(fvPid); fvStop(); } else if (now - fvStart > 100000) fvStop(); return; }
             if (fvPending.length() > 0) { if (now - fvReq > 6000) fvPending = ""; return; }
             if (now - fvScrollAt < 150 || rv.getScrollState() != RecyclerView.SCROLL_STATE_IDLE) { fvCand = ""; return; }
             if (best.length() == 0) { fvCand = ""; return; }
@@ -551,14 +551,15 @@ public class FeedController {
     private void ensure() {
         if (rv != null) return;
         fonts();
+        try { com.bumptech.glide.Glide.get(act).setMemoryCategory(com.bumptech.glide.MemoryCategory.LOW); } catch (Throwable t) { }
         rv = new FeedRv(act);
         flm = new LinearLayoutManager(act);
         rv.setLayoutManager(flm);
         rv.setOverScrollMode(View.OVER_SCROLL_NEVER);
         rv.setItemAnimator(null);
-        rv.setItemViewCacheSize(8);
+        rv.setItemViewCacheSize(4);
         rv.setHasFixedSize(true);
-        try { rv.getRecycledViewPool().setMaxRecycledViews(0, 14); } catch (Throwable t) { }
+        try { rv.getRecycledViewPool().setMaxRecycledViews(0, 10); } catch (Throwable t) { }
         rv.setTag("ppFeedRv2");
         ad = new Adapter();
         rv.setAdapter(ad);
@@ -676,7 +677,7 @@ public class FeedController {
             }
             double fl = b.optDouble("f", 1);
             if (fl < 1) { int gg = (int) Math.round(fl * 255); iv.setColorFilter(new LightingColorFilter(0xFF000000 | (gg << 16) | (gg << 8) | gg, 0)); }
-            RequestBuilder<android.graphics.drawable.Drawable> rb = Glide.with(act).load(b.getString("im")).override(bw, bh);
+            RequestBuilder<android.graphics.drawable.Drawable> rb = Glide.with(act).load(b.getString("im")).override(bw, bh).format(bw >= px(150) ? com.bumptech.glide.load.DecodeFormat.PREFER_RGB_565 : com.bumptech.glide.load.DecodeFormat.PREFER_ARGB_8888);
             if (crop) rb = rb.centerCrop();
             rb.into(iv);
             v = iv;

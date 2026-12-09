@@ -187,10 +187,12 @@ public class HomeController {
         act.runOnUiThread(new Runnable() { @Override public void run() {
             if (menuView != null) { menuClose(); return; }
             try {
-                if (rv == null || !(rv.getParent() instanceof FrameLayout)) { js("window._ppMenuFail&&_ppMenuFail()"); return; }
+                final boolean useRoot = (rv == null || !(rv.getParent() instanceof FrameLayout) || rv.getVisibility() != View.VISIBLE);
+                final ViewGroup rootV = (ViewGroup) act.findViewById(android.R.id.content);
+                if (useRoot && rootV == null) { js("window._ppMenuFail&&_ppMenuFail()"); return; }
                 JSONObject o = new JSONObject(json);
                 JSONArray bx = o.getJSONArray("bx");
-                ViewGroup.MarginLayoutParams m = (ViewGroup.MarginLayoutParams) rv.getLayoutParams();
+                ViewGroup.MarginLayoutParams m = useRoot ? null : (ViewGroup.MarginLayoutParams) rv.getLayoutParams();
                 FrameLayout scrim = new FrameLayout(act);
                 scrim.setClickable(true);
                 scrim.setOnClickListener(new View.OnClickListener() { @Override public void onClick(View v) { menuClose(); } });
@@ -208,11 +210,11 @@ public class HomeController {
                     card.addView(v, lpFor(b));
                 }
                 FrameLayout.LayoutParams clp = new FrameLayout.LayoutParams(px(o.optDouble("w")), px(o.optDouble("h")));
-                clp.leftMargin = px(o.optDouble("x")); clp.topMargin = px(o.optDouble("y")) - m.topMargin;
+                clp.leftMargin = px(o.optDouble("x")); clp.topMargin = px(o.optDouble("y")) - (useRoot ? 0 : m.topMargin);
                 scrim.addView(card, clp);
-                FrameLayout.LayoutParams slp = new FrameLayout.LayoutParams(-1, m.height);
-                slp.topMargin = m.topMargin;
-                ((FrameLayout) rv.getParent()).addView(scrim, slp);
+                FrameLayout.LayoutParams slp = new FrameLayout.LayoutParams(-1, useRoot ? -1 : m.height);
+                slp.topMargin = useRoot ? 0 : m.topMargin;
+                ((ViewGroup) (useRoot ? rootV : rv.getParent())).addView(scrim, slp);
                 menuView = scrim;
             } catch (Throwable t) { menuView = null; js("window._ppMenuFail&&_ppMenuFail()"); }
         } });
