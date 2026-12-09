@@ -795,6 +795,7 @@ public class MainActivity extends AppCompatActivity {
             android.view.View iv = swImg, sk = swSk;
             swBox = null; swImg = null; swSk = null; swHost = null; swReady = false; swUp = false;
             if (swMode == 3) swMode = 2;
+            if (iv instanceof android.widget.ImageView) { try { ((android.widget.ImageView) iv).setImageDrawable(null); } catch (Throwable t) { } }
             if (b != null && hs != null) { try { if (iv != null) iv.animate().cancel(); if (sk != null) sk.animate().cancel(); hs.removeView(b); } catch (Throwable t) { } }
         }
         private android.app.Activity swActivity() {
@@ -873,6 +874,7 @@ public class MainActivity extends AppCompatActivity {
             swHost = (android.view.ViewGroup) getParent();
             swTopPx = Math.round((swDir < 0 ? swTop : swTopR) * d);
             swHhPx = Math.max(Math.round((swDir < 0 ? swH : swHR) * d), Math.round(200 * d));
+            try { android.view.View fr = swHost.findViewWithTag("ppFeedRv2"); if (fr != null && fr.getParent() == swHost && fr.getVisibility() == android.view.View.VISIBLE && fr.getHeight() > 0) { swTopPx = fr.getTop(); swHhPx = fr.getHeight(); } } catch (Throwable t) { }
             swX0 = ev.getRawX(); swLx = swX0; swLt = ev.getEventTime(); swV = 0f; swDx = 0f;
             final int gen = ++swGen;
             postDelayed(swWatch, 800);
