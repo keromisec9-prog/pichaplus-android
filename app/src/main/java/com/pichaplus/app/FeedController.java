@@ -325,7 +325,7 @@ public class FeedController {
         return null;
     }
     private void fvBuild() {
-        androidx.media3.exoplayer.DefaultLoadControl lc = new androidx.media3.exoplayer.DefaultLoadControl.Builder().setBufferDurationsMs(2000, 8000, 300, 800).build();
+        androidx.media3.exoplayer.DefaultLoadControl lc = new androidx.media3.exoplayer.DefaultLoadControl.Builder().setBufferDurationsMs(1000, 4000, 100, 400).build();
         fvPlayer = new androidx.media3.exoplayer.ExoPlayer.Builder(act)
             .setMediaSourceFactory(new androidx.media3.exoplayer.source.DefaultMediaSourceFactory(NetFactory.getCached(act.getApplicationContext())))
             .setLoadControl(lc).build();
@@ -440,7 +440,7 @@ public class FeedController {
                 if (ratio >= 0.6f) any = true;
                 if (x.pv.equals(fvPid)) playRatio = ratio;
                 if (best.length() == 0 && ratio >= 0.6f && !fvPlayed.contains(x.pv)) { best = x.pv; bestTv = x.tv; }
-                if (ratio > 0.1f && warmN < 2 && !fvWarm.contains(x.pv) && !fvPlayed.contains(x.pv)) { fvWarm.add(x.pv); warmN++; js("window._ppFnPrev&&_ppFnPrev.warm(" + JSONObject.quote(x.pv) + "," + x.tv + ")"); }
+                if (ratio > 0.1f && warmN < 2 && rv.getScrollState() == RecyclerView.SCROLL_STATE_IDLE && !fvWarm.contains(x.pv) && !fvPlayed.contains(x.pv)) { fvWarm.add(x.pv); warmN++; js("window._ppFnPrev&&_ppFnPrev.warm(" + JSONObject.quote(x.pv) + "," + x.tv + ")"); }
             }
             if (!any) { fvPlayed.clear(); fvWarm.clear(); }
             if (fvHolder != null) { if (playRatio < 0.5f) { fvPlayed.remove(fvPid); fvStop(); } else if (now - fvStart > 100000) fvStop(); return; }
@@ -448,7 +448,7 @@ public class FeedController {
             if (now - fvScrollAt < 150 || rv.getScrollState() != RecyclerView.SCROLL_STATE_IDLE) { fvCand = ""; return; }
             if (best.length() == 0) { fvCand = ""; return; }
             if (!best.equals(fvCand)) { fvCand = best; fvCandSince = now; return; }
-            if (now - fvCandSince < 200) return;
+            if (now - fvCandSince < 120) return;
             fvPending = best; fvReq = now; fvPlayed.add(best); fvCand = "";
             js("window._ppFnPrev&&_ppFnPrev.prev(" + JSONObject.quote(best) + "," + bestTv + ")");
         } catch (Throwable t) { }
@@ -545,7 +545,7 @@ public class FeedController {
     }
 
     @JavascriptInterface public void hide() {
-        act.runOnUiThread(new Runnable() { @Override public void run() { if (rv != null) { rv.setVisibility(View.GONE); if (fvPid.length() > 0) fvPlayed.remove(fvPid); fvStop(); shHide(); if (navAnim != null) navAnim.cancel(); navShow = 1f; rv.setClipBounds(null);  } if (navHid) { navHid = false; js("window._ppNavHome2&&_ppNavHome2(0)"); } } });
+        act.runOnUiThread(new Runnable() { @Override public void run() { if (rv != null) { rv.setVisibility(View.GONE); if (fvPid.length() > 0) fvPlayed.remove(fvPid); fvStop(); shHide(); try { com.bumptech.glide.Glide.get(act).clearMemory(); } catch (Throwable t) { } if (navAnim != null) navAnim.cancel(); navShow = 1f; rv.setClipBounds(null);  } if (navHid) { navHid = false; js("window._ppNavHome2&&_ppNavHome2(0)"); } } });
     }
 
     private void ensure() {
