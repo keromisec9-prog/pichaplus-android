@@ -43,6 +43,7 @@ public class FeedController {
     private Typeface bebas, msym;
     private boolean fontsDone = false;
     private long lastMore = 0;
+    private boolean navHid = false;
 
     private static class Item {
         String k = "", id = "", hsig = "";
@@ -111,7 +112,7 @@ public class FeedController {
     }
 
     @JavascriptInterface public void hide() {
-        act.runOnUiThread(new Runnable() { @Override public void run() { if (rv != null) rv.setVisibility(View.GONE); } });
+        act.runOnUiThread(new Runnable() { @Override public void run() { if (rv != null) rv.setVisibility(View.GONE); if (navHid) { navHid = false; js("window._ppNavHome2&&_ppNavHome2(0)"); } } });
     }
 
     private void ensure() {
@@ -123,6 +124,8 @@ public class FeedController {
         rv.setOverScrollMode(View.OVER_SCROLL_NEVER);
         rv.setItemAnimator(null);
         rv.setItemViewCacheSize(8);
+        rv.setHasFixedSize(true);
+        try { rv.getRecycledViewPool().setMaxRecycledViews(0, 14); } catch (Throwable t) { }
         rv.setTag("ppFeedRv2");
         ad = new Adapter();
         rv.setAdapter(ad);
@@ -137,6 +140,17 @@ public class FeedController {
             }
         });
         ViewGroup par = (ViewGroup) web.getParent();
+        rv.addOnScrollListener(new RecyclerView.OnScrollListener() {
+            @Override public void onScrolled(RecyclerView r, int dx, int dy) {
+                float d = r.getResources().getDisplayMetrics().density;
+                boolean hideNav;
+                if (!r.canScrollVertically(-1)) hideNav = false;
+                else if (dy >= 3 * d) hideNav = true;
+                else if (dy <= -3 * d) hideNav = false;
+                else return;
+                if (hideNav != navHid) { navHid = hideNav; js("window._ppNavHome2&&_ppNavHome2(" + (hideNav ? 1 : 0) + ")"); }
+            }
+        });
         par.addView(rv, par.indexOfChild(web) + 1, new FrameLayout.LayoutParams(-1, px(300)));
     }
 
@@ -344,7 +358,8 @@ public class FeedController {
             RecyclerView.LayoutParams lp = new RecyclerView.LayoutParams(-1, px(it.h));
             lp.topMargin = px(it.gap);
             lp.leftMargin = px(it.ox);
-            h.itemView.setLayoutParams(lp);
+            ViewGroup.LayoutParams ol = h.itemView.getLayoutParams();
+            if (!(ol instanceof RecyclerView.LayoutParams) || ol.height != lp.height || ((RecyclerView.LayoutParams) ol).topMargin != lp.topMargin || ((RecyclerView.LayoutParams) ol).leftMargin != lp.leftMargin) h.itemView.setLayoutParams(lp);
             if (h instanceof RowVH) ((RowVH) h).bind(it);
             else if (h instanceof ChipsVH) ((ChipsVH) h).bind(it);
             else ((PlainVH) h).bind(it);
@@ -354,7 +369,12 @@ public class FeedController {
 
     private class PlainVH extends RecyclerView.ViewHolder {
         PlainVH() { super(new FrameLayout(act)); }
-        void bind(Item it) { FrameLayout f = (FrameLayout) itemView; clearImgs(f); f.removeAllViews(); addBoxes(f, it.bx); }
+        Item shownIt; String shownSig = "";
+        void bind(Item it) {
+            if (shownIt == it && it.hsig.equals(shownSig)) return;
+            shownIt = it; shownSig = it.hsig;
+            FrameLayout f = (FrameLayout) itemView; clearImgs(f); f.removeAllViews(); addBoxes(f, it.bx);
+        }
     }
 
     private class ChipsVH extends RecyclerView.ViewHolder {
