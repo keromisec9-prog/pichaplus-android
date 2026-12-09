@@ -402,7 +402,8 @@ public class HomeController {
         rv.setLayoutManager(new LinearLayoutManager(act));
         rv.setOverScrollMode(View.OVER_SCROLL_NEVER);
         rv.setItemAnimator(null);
-        rv.setItemViewCacheSize(2);
+        rv.setItemViewCacheSize(6);
+        try { pool.setMaxRecycledViews(0, 40); } catch (Throwable t) { }
         rv.setClipToPadding(false);
         rv.setTag("ppHomeRv");
         ad = new Adapter();
@@ -849,9 +850,13 @@ public class HomeController {
         @Override public RecyclerView.ViewHolder onCreateViewHolder(ViewGroup parent, int t) { return t == 1 ? new RowVH() : new PlainVH(); }
         @Override public void onBindViewHolder(RecyclerView.ViewHolder h, int p) {
             Item it = items.get(p);
-            RecyclerView.LayoutParams lp = new RecyclerView.LayoutParams(-1, px(it.h));
-            lp.topMargin = px(it.gap);
-            h.itemView.setLayoutParams(lp);
+            int hh0 = px(it.h), tm0 = px(it.gap);
+            ViewGroup.LayoutParams ol = h.itemView.getLayoutParams();
+            if (!(ol instanceof RecyclerView.LayoutParams) || ol.width != -1 || ol.height != hh0 || ((RecyclerView.LayoutParams) ol).topMargin != tm0) {
+                RecyclerView.LayoutParams lp = new RecyclerView.LayoutParams(-1, hh0);
+                lp.topMargin = tm0;
+                h.itemView.setLayoutParams(lp);
+            }
             if (h instanceof RowVH) ((RowVH) h).bind(it); else ((PlainVH) h).bind(it);
         }
         @Override public void onViewRecycled(RecyclerView.ViewHolder h) { if (h instanceof RowVH) ((RowVH) h).save(); }
@@ -984,6 +989,9 @@ public class HomeController {
         @Override public boolean onResourceReady(Drawable r, Object model, com.bumptech.glide.request.target.Target<Drawable> t, com.bumptech.glide.load.DataSource ds, boolean first) { return false; }
     }
 
+    private com.bumptech.glide.RequestManager glmCache;
+    private com.bumptech.glide.RequestManager glm() { if (glmCache == null) glmCache = Glide.with(act); return glmCache; }
+
     private class CardVH extends RecyclerView.ViewHolder {
         final ImageView img; float rad = 6f; Item cur; String pid = "";
         CardVH() {
@@ -1008,15 +1016,19 @@ public class HomeController {
             cur = it; pid = c.optString("d");
             FrameLayout f = (FrameLayout) itemView;
             JSONObject rp = it.rp;
-            RecyclerView.LayoutParams lp = new RecyclerView.LayoutParams(px(rp.optDouble("cw")), px(rp.optDouble("ch")));
-            lp.rightMargin = px(rp.optDouble("g"));
-            f.setLayoutParams(lp);
+            int cw0 = px(rp.optDouble("cw")), ch0 = px(rp.optDouble("ch")), gp0 = px(rp.optDouble("g"));
+            ViewGroup.LayoutParams ol = f.getLayoutParams();
+            if (!(ol instanceof RecyclerView.LayoutParams) || ol.width != cw0 || ol.height != ch0 || ((RecyclerView.LayoutParams) ol).rightMargin != gp0) {
+                RecyclerView.LayoutParams lp = new RecyclerView.LayoutParams(cw0, ch0);
+                lp.rightMargin = gp0;
+                f.setLayoutParams(lp);
+            }
             rad = (float) c.optDouble("br", 6);
             f.setBackgroundColor(0xFF1A1A1A);
             f.invalidateOutline();
             while (f.getChildCount() > 1) f.removeViewAt(1);
             String u = c.optString("i");
-            if (u.length() > 0) Glide.with(act).load(u).listener(new PosterRetry(img, u, 0)).override(px(rp.optDouble("cw")), px(rp.optDouble("ch"))).centerCrop().transition(com.bumptech.glide.load.resource.drawable.DrawableTransitionOptions.withCrossFade(180)).into(img);
+            if (u.length() > 0) glm().load(u).listener(new PosterRetry(img, u, 0)).override(px(rp.optDouble("cw")), px(rp.optDouble("ch"))).centerCrop().transition(com.bumptech.glide.load.resource.drawable.DrawableTransitionOptions.withCrossFade(180)).into(img);
             else img.setImageDrawable(null);
             double fl = c.optDouble("f", 1);
             if (fl < 1) { int g = (int) Math.round(fl * 255); img.setColorFilter(new LightingColorFilter(0xFF000000 | (g << 16) | (g << 8) | g, 0)); }
