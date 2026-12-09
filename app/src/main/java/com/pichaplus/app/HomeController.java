@@ -330,6 +330,63 @@ public class HomeController {
             } catch (Throwable t) { skelView = null; }
         } });
     }
+    @JavascriptInterface public void skelInfo() {
+        act.runOnUiThread(new Runnable() { @Override public void run() {
+            try {
+                if (skelView != null) return;
+                android.util.DisplayMetrics dm = act.getResources().getDisplayMetrics();
+                double W = dm.widthPixels / dm.density, H = dm.heightPixels / dm.density;
+                FrameLayout bg = new FrameLayout(act); bg.setBackgroundColor(0xFF181818); bg.setClickable(true);
+                FrameLayout in = new FrameLayout(act);
+                bg.addView(in, new FrameLayout.LayoutParams(-1, -1));
+                skelBlk(in, 0, 0, W, H * 0.5, 0, false);
+                skelBlk(in, 12, 12, 42, 42, 0, true);
+                skelBlk(in, 16, 160, W * 0.6, 34, 6, false);
+                skelBlk(in, 16, 206, W * 0.45, 14, 6, false);
+                skelBlk(in, 16, 234, W - 32, 13, 6, false);
+                skelBlk(in, 16, 253, (W - 32) * 0.85, 13, 6, false);
+                skelBlk(in, 16, 272, (W - 32) * 0.55, 13, 6, false);
+                skelBlk(in, 16, 330, 150, 40, 20, false);
+                skelBlk(in, 190, 330, 40, 40, 0, true); skelBlk(in, 250, 330, 40, 40, 0, true); skelBlk(in, 305, 330, 40, 40, 0, true);
+                skelBlk(in, 16, 416, 70, 18, 6, false); skelBlk(in, 100, 416, 90, 18, 6, false); skelBlk(in, W - 110, 416, 94, 18, 6, false);
+                double bw = (W - 40) / 2;
+                skelBlk(in, 16, 466, bw, 46, 10, false); skelBlk(in, 24 + bw, 466, bw, 46, 10, false);
+                skelBlk(in, 16, 516, bw, 46, 10, false); skelBlk(in, 24 + bw, 516, bw, 46, 10, false);
+                skelBlk(in, 16, 600, bw, 40, 20, false); skelBlk(in, 24 + bw, 600, bw, 40, 20, false);
+                skelBlk(in, 16, 672, 190, 22, 6, false);
+                for (int i = 0; i < 4; i++) skelBlk(in, 16 + i * 98, 706, 90, 135, 6, false);
+                skelMount(bg, in, 0, 0);
+            } catch (Throwable t) { skelView = null; }
+        } });
+    }
+    @JavascriptInterface public void skelSeries() {
+        act.runOnUiThread(new Runnable() { @Override public void run() {
+            try {
+                if (skelView != null) return;
+                android.util.DisplayMetrics dm = act.getResources().getDisplayMetrics();
+                double W = dm.widthPixels / dm.density, H = dm.heightPixels / dm.density;
+                FrameLayout bg = new FrameLayout(act); bg.setBackgroundColor(0xFF181818); bg.setClickable(true);
+                FrameLayout in = new FrameLayout(act);
+                bg.addView(in, new FrameLayout.LayoutParams(-1, -1));
+                skelBlk(in, 0, 0, W, H * 0.5, 0, false);
+                skelBlk(in, 12, 12, 42, 42, 0, true);
+                double y = H * 0.5 - 40;
+                skelBlk(in, 16, y, W * 0.6, 32, 6, false);
+                skelBlk(in, 16, y + 44, W * 0.5, 13, 6, false);
+                skelBlk(in, 16, y + 70, W - 32, 13, 6, false);
+                skelBlk(in, 16, y + 89, (W - 32) * 0.7, 13, 6, false);
+                skelBlk(in, 16, y + 124, 100, 14, 6, false);
+                for (int i = 0; i < 5; i++) {
+                    double ry = y + 152 + i * 78;
+                    if (ry + 70 > H) break;
+                    skelBlk(in, 16, ry, 125, 70, 8, false);
+                    skelBlk(in, 152, ry + 10, (W - 168) * 0.7, 14, 6, false);
+                    skelBlk(in, 152, ry + 36, (W - 168) * 0.45, 12, 6, false);
+                }
+                skelMount(bg, in, 0, 0);
+            } catch (Throwable t) { skelView = null; }
+        } });
+    }
     @JavascriptInterface public void skelCat() {
         act.runOnUiThread(new Runnable() { @Override public void run() {
             try {
