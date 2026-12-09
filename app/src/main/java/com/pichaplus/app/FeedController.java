@@ -45,6 +45,34 @@ public class FeedController {
     private long lastMore = 0;
     private boolean navHid = false;
 
+    private int navPx = 0; private float navShow = 1f; private android.animation.ValueAnimator navAnim;
+    private void applyNavClip() {
+        if (rv == null) return;
+        int cw = rv.getWidth(), ch = rv.getHeight();
+        if (navPx <= 0 || cw <= 0 || ch <= 0) { rv.setClipBounds(null); return; }
+        rv.setClipBounds(new android.graphics.Rect(0, 0, cw, Math.round(ch - navPx * navShow)));
+    }
+    private void animNav(boolean showNav) {
+        if (rv == null || navPx <= 0) return;
+        if (navAnim != null) navAnim.cancel();
+        navAnim = android.animation.ValueAnimator.ofFloat(navShow, showNav ? 1f : 0f);
+        navAnim.setDuration(200);
+        navAnim.setInterpolator(new android.view.animation.DecelerateInterpolator(1.4f));
+        navAnim.addUpdateListener(new android.animation.ValueAnimator.AnimatorUpdateListener() {
+            @Override public void onAnimationUpdate(android.animation.ValueAnimator va) { navShow = (Float) va.getAnimatedValue(); applyNavClip(); }
+        });
+        navAnim.start();
+    }
+    private void fvNavApply() {
+        if (rv == null) return;
+        rv.setClipToPadding(false);
+        rv.setPadding(rv.getPaddingLeft(), rv.getPaddingTop(), rv.getPaddingRight(), navPx);
+        navShow = navHid ? 0f : 1f;
+        applyNavClip();
+        rv.post(new Runnable() { @Override public void run() { applyNavClip(); } });
+    }
+
+
     private androidx.media3.exoplayer.ExoPlayer fvPlayer;
     private android.view.TextureView fvTex;
     private FrameLayout fvBtn;
@@ -274,12 +302,21 @@ public class FeedController {
                 rv.setLayoutParams(lp);
                 rv.setVisibility(View.VISIBLE);
                 rv.removeCallbacks(fvTick); rv.postDelayed(fvTick, 500);
+                js("window._ppFeedNatOn=true;try{_faPause()}catch(e){}");
+                fvNavApply();
+                try {
+                    web.evaluateJavascript("(function(){var n=document.getElementById('bottomNav');return n?Math.round(n.getBoundingClientRect().height):0})()", new android.webkit.ValueCallback<String>() {
+                        @Override public void onReceiveValue(String s) {
+                            try { int d = Integer.parseInt(s.replace("\"", "").trim()); if (d > 0) { navPx = px(d); fvNavApply(); } } catch (Throwable t) { }
+                        }
+                    });
+                } catch (Throwable t) { }
             } catch (Throwable t) { fail(); }
         } });
     }
 
     @JavascriptInterface public void hide() {
-        act.runOnUiThread(new Runnable() { @Override public void run() { if (rv != null) { rv.setVisibility(View.GONE); fvStop(); } if (navHid) { navHid = false; js("window._ppNavHome2&&_ppNavHome2(0)"); } } });
+        act.runOnUiThread(new Runnable() { @Override public void run() { if (rv != null) { rv.setVisibility(View.GONE); fvStop(); if (navAnim != null) navAnim.cancel(); navShow = 1f; rv.setClipBounds(null); js("window._ppFeedNatOn=false;try{_faResume()}catch(e){}"); } if (navHid) { navHid = false; js("window._ppNavHome2&&_ppNavHome2(0)"); } } });
     }
 
     private void ensure() {
@@ -316,7 +353,7 @@ public class FeedController {
                 else if (dy >= 3 * d) hideNav = true;
                 else if (dy <= -3 * d) hideNav = false;
                 else return;
-                if (hideNav != navHid) { navHid = hideNav; js("window._ppNavHome2&&_ppNavHome2(" + (hideNav ? 1 : 0) + ")"); }
+                if (hideNav != navHid) { navHid = hideNav; animNav(!hideNav); js("window._ppNavHome2&&_ppNavHome2(" + (hideNav ? 1 : 0) + ")"); }
             }
         });
         par.addView(rv, par.indexOfChild(web) + 1, new FrameLayout.LayoutParams(-1, px(300)));
