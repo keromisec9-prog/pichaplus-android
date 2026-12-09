@@ -44,6 +44,24 @@ public class FeedController {
     private boolean fontsDone = false;
     private long lastMore = 0;
     private boolean navHid = false;
+    private final java.util.HashSet<String> fvWarm = new java.util.HashSet<String>();
+    private void fpGone() {
+        if (rv == null) return;
+        for (int c = 0; c < rv.getChildCount(); c++) {
+            View v = rv.getChildAt(c);
+            if (v.getBottom() > 0) continue;
+            RecyclerView.ViewHolder vh = rv.getChildViewHolder(v);
+            if (!(vh instanceof RowVH)) continue;
+            Item it = ((RowVH) vh).cur;
+            if (it == null || !it.k.equals("r") || !it.id.startsWith("fp")) continue;
+            int p = items.indexOf(it);
+            if (p < 0) continue;
+            items.remove(p);
+            ad.notifyItemRemoved(p);
+            js("window._ppFn&&_ppFn.fpgone(" + JSONObject.quote(it.id) + ")");
+            return;
+        }
+    }
 
     private class FeedRv extends RecyclerView {
         float x0, y0; boolean fwd, fwdOk, navBlock; android.view.MotionEvent down;
@@ -300,7 +318,7 @@ public class FeedController {
     private static final String FV_OFF = "M16.5 12c0-1.77-1.02-3.29-2.5-4.03v2.21l2.45 2.45c.03-.2.05-.41.05-.63zm2.5 0c0 .94-.2 1.82-.54 2.64l1.51 1.51C20.63 14.91 21 13.5 21 12c0-4.28-2.99-7.86-7-8.77v2.06c2.89.86 5 3.54 5 6.71zM4.27 3L3 4.27 7.73 9H3v6h4l5 5v-6.73l4.25 4.25c-.67.52-1.42.93-2.25 1.18v2.06c1.38-.31 2.63-.95 3.69-1.81L19.73 21 21 19.73l-9-9L4.27 3zM12 4L9.91 6.09 12 8.18V4z";
     private final Runnable fvTick = new Runnable() { @Override public void run() {
         fvCheck();
-        if (rv != null && rv.getVisibility() == View.VISIBLE) rv.postDelayed(this, 350);
+        if (rv != null && rv.getVisibility() == View.VISIBLE) rv.postDelayed(this, 150);
     } };
     private JSONObject fvThumb(Item it) {
         for (int i = 0; i < it.bx.length(); i++) { JSONObject b = it.bx.optJSONObject(i); if (b != null && b.has("im") && b.optDouble("w") >= 150) return b; }
@@ -403,10 +421,11 @@ public class FeedController {
     private void fvCheck() {
         try {
             if (rv == null || rv.getVisibility() != View.VISIBLE) { if (fvHolder != null) fvStop(); return; }
+            fpGone();
             
             if (fvHolder != null && fvTex != null && fvTex.getParent() == null) fvStop();
             long now = android.os.SystemClock.uptimeMillis();
-            String best = ""; int bestTv = 0; float playRatio = -1f; boolean any = false;
+            String best = ""; int bestTv = 0; float playRatio = -1f; boolean any = false; int warmN = 0;
             for (int c = 0; c < rv.getChildCount(); c++) {
                 View v = rv.getChildAt(c);
                 RecyclerView.ViewHolder vh = rv.getChildViewHolder(v);
@@ -421,14 +440,15 @@ public class FeedController {
                 if (ratio >= 0.6f) any = true;
                 if (x.pv.equals(fvPid)) playRatio = ratio;
                 if (best.length() == 0 && ratio >= 0.6f && !fvPlayed.contains(x.pv)) { best = x.pv; bestTv = x.tv; }
+                if (ratio > 0.1f && warmN < 2 && !fvWarm.contains(x.pv) && !fvPlayed.contains(x.pv)) { fvWarm.add(x.pv); warmN++; js("window._ppFnPrev&&_ppFnPrev.warm(" + JSONObject.quote(x.pv) + "," + x.tv + ")"); }
             }
-            if (!any) fvPlayed.clear();
+            if (!any) { fvPlayed.clear(); fvWarm.clear(); }
             if (fvHolder != null) { if (playRatio < 0.5f || now - fvStart > 100000) fvStop(); return; }
             if (fvPending.length() > 0) { if (now - fvReq > 6000) fvPending = ""; return; }
-            if (now - fvScrollAt < 250 || rv.getScrollState() != RecyclerView.SCROLL_STATE_IDLE) { fvCand = ""; return; }
+            if (now - fvScrollAt < 150 || rv.getScrollState() != RecyclerView.SCROLL_STATE_IDLE) { fvCand = ""; return; }
             if (best.length() == 0) { fvCand = ""; return; }
             if (!best.equals(fvCand)) { fvCand = best; fvCandSince = now; return; }
-            if (now - fvCandSince < 400) return;
+            if (now - fvCandSince < 200) return;
             fvPending = best; fvReq = now; fvPlayed.add(best); fvCand = "";
             js("window._ppFnPrev&&_ppFnPrev.prev(" + JSONObject.quote(best) + "," + bestTv + ")");
         } catch (Throwable t) { }
@@ -525,7 +545,7 @@ public class FeedController {
     }
 
     @JavascriptInterface public void hide() {
-        act.runOnUiThread(new Runnable() { @Override public void run() { if (rv != null) { rv.setVisibility(View.GONE); fvStop(); shHide(); if (navAnim != null) navAnim.cancel(); navShow = 1f; rv.setClipBounds(null);  } if (navHid) { navHid = false; js("window._ppNavHome2&&_ppNavHome2(0)"); } } });
+        act.runOnUiThread(new Runnable() { @Override public void run() { if (rv != null) { rv.setVisibility(View.GONE); if (fvPid.length() > 0) fvPlayed.remove(fvPid); fvStop(); shHide(); if (navAnim != null) navAnim.cancel(); navShow = 1f; rv.setClipBounds(null);  } if (navHid) { navHid = false; js("window._ppNavHome2&&_ppNavHome2(0)"); } } });
     }
 
     private void ensure() {
