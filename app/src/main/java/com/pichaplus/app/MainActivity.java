@@ -1121,6 +1121,7 @@ public class MainActivity extends AppCompatActivity {
 
     @Override
     public void onBackPressed() {
+        if (FeedController.handleBack()) return;
         if (ppHome != null && ppHome.closeMenuIfOpen()) return;
         webView.evaluateJavascript(
             "(function(){try{return !!(window.__ppShareClose&&window.__ppShareClose())||!!(window.__ppCrBackKey&&window.__ppCrBackKey());}catch(e){return false;}})()",

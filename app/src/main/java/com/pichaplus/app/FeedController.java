@@ -46,20 +46,30 @@ public class FeedController {
     private boolean navHid = false;
 
     private FrameLayout shRoot; private android.widget.LinearLayout shSheet;
-    private TextView shTitle, shLbl1, shLbl2, shN1, shN2, shIcPlay, shIcLike;
-    private FvIc shIcList;
+    private TextView shTitle, shLbl1, shLbl2, shN1, shN2;
+    private FvIc shIcList, shIcPlay, shIcLike;
     private boolean sheetOn = false;
     private static final String BM_PATH = "M6 3h12v18l-6-4-6 4V3z";
     private static final String BM_PLUS = "M12 7v6M9 10h6";
     private static final String BM_CHECK = "M9 9.5l2 2 4-4";
+    private static final String SH_PLAY = "M320-273v-414q0-17 12-28.5t28-11.5q5 0 10.5 1.5T381-721l326 207q9 6 13.5 15t4.5 19q0 10-4.5 19T707-446L381-239q-5 3-10.5 4.5T360-233q-16 0-28-11.5T320-273Zm80-207Zm0 134 210-134-210-134v268Z";
+    private static final String SH_HEART = "M480-147q-14 0-28.5-5T426-168l-69-63q-106-97-191.5-192.5T80-634q0-94 63-157t157-63q53 0 100 22.5t80 61.5q33-39 80-61.5T660-854q94 0 157 63t63 157q0 115-85 211T602-230l-68 62q-11 11-25.5 16t-28.5 5Zm-38-543q-29-41-62-62.5T300-774q-60 0-100 40t-40 100q0 52 37 110.5T285.5-410q51.5 55 106 103t88.5 79q34-31 88.5-79t106-103Q726-465 763-523.5T800-634q0-60-40-100t-100-40q-47 0-80 21.5T518-690q-7 10-17 15t-21 5q-11 0-21-5t-17-15Zm38 189Z";
+    private static final String SH_HEART_ON = "M480-147q-14 0-28.5-5T426-168l-69-63q-106-97-191.5-192.5T80-634q0-94 63-157t157-63q53 0 100 22.5t80 61.5q33-39 80-61.5T660-854q94 0 157 63t63 157q0 115-85 211T602-230l-68 62q-11 11-25.5 16t-28.5 5Z";
+    private static FeedController fvInst;
+    static boolean handleBack() {
+        final FeedController f = fvInst;
+        if (f == null || !f.sheetOn) return false;
+        f.shHide(); f.js("window._ppFeedSheet&&_ppFeedSheet.close()");
+        return true;
+    }
     private class FvIc extends View {
         final ArrayList<Path> ps = new ArrayList<Path>(); final ArrayList<int[]> st = new ArrayList<int[]>();
-        final Paint pa = new Paint(Paint.ANTI_ALIAS_FLAG);
+        final Paint pa = new Paint(Paint.ANTI_ALIAS_FLAG); float vb = 24f, oy = 0f;
         FvIc(Context c) { super(c); }
         void clear() { ps.clear(); st.clear(); }
         void add(String d, int fill, int stroke) { try { ps.add(PathParser.createPathFromPathData(d)); st.add(new int[]{fill, stroke}); } catch (Throwable t) { } invalidate(); }
         @Override protected void onDraw(Canvas c) {
-            float s = getWidth() / 24f;
+            float s = getWidth() / vb; c.translate(0f, oy * s);
             c.scale(s, s);
             for (int i = 0; i < ps.size(); i++) {
                 int[] q = st.get(i);
@@ -136,12 +146,12 @@ public class FeedController {
         shTitle.setEllipsize(TextUtils.TruncateAt.END);
         shTitle.setPadding(px(20), px(12), px(20), px(12));
         sh.addView(shTitle, new android.widget.LinearLayout.LayoutParams(-1, -2));
-        shIcPlay = shGlyph("play_arrow");
+        shIcPlay = new FvIc(act); shIcPlay.vb = 960f; shIcPlay.oy = 960f; shIcPlay.add(SH_PLAY, 0xFFFFFFFF, 0);
         TextView pl = new TextView(act); pl.setText("Play");
         sh.addView(shRow(shIcPlay, pl, null, "play"), new android.widget.LinearLayout.LayoutParams(-1, -2));
         shIcList = new FvIc(act); shLbl1 = new TextView(act); shN1 = new TextView(act);
         sh.addView(shRow(shIcList, shLbl1, shN1, "list"), new android.widget.LinearLayout.LayoutParams(-1, -2));
-        shIcLike = shGlyph("favorite"); shLbl2 = new TextView(act); shN2 = new TextView(act);
+        shIcLike = new FvIc(act); shIcLike.vb = 960f; shIcLike.oy = 960f; shIcLike.add(SH_HEART, 0xFFFFFFFF, 0); shLbl2 = new TextView(act); shN2 = new TextView(act);
         sh.addView(shRow(shIcLike, shLbl2, shN2, "like"), new android.widget.LinearLayout.LayoutParams(-1, -2));
         rt.addView(sh, new FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM));
         root.addView(rt, new FrameLayout.LayoutParams(-1, -1));
@@ -163,15 +173,15 @@ public class FeedController {
         else { shIcList.add(BM_PATH, 0, 0xFFFFFFFF); shIcList.add(BM_PLUS, 0, 0xFFFFFFFF); }
         shLbl1.setText(sv == 1 ? "Remove from My List" : "Add to My List");
         shPill(shN1, sN, sv == 1, 0xFFE5B93C);
-        shIcLike.setTextColor(lk == 1 ? 0xFFFF3B5C : 0xFFFFFFFF);
-        if (android.os.Build.VERSION.SDK_INT >= 26) { try { shIcLike.setFontVariationSettings("'FILL' " + lk); } catch (Throwable t) { } }
+        shIcLike.clear(); shIcLike.add(lk == 1 ? SH_HEART_ON : SH_HEART, lk == 1 ? 0xFFFF3B5C : 0xFFFFFFFF, 0);
+        
         shLbl2.setText(lk == 1 ? "Unlike" : "Like");
         shPill(shN2, lN, lk == 1, 0xFFFF3B5C);
     }
     private void shOpen(String title, int sv, int lk) {
         shBuild();
         if (shRoot == null) return;
-        fvStop(); sheetOn = true;
+        fvInst = this; fvStop(); sheetOn = true;
         shTitle.setText(title);
         shState(sv, lk, "", "");
         shRoot.setVisibility(View.VISIBLE);
