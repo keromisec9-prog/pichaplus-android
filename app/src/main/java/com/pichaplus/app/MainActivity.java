@@ -874,7 +874,7 @@ public class MainActivity extends AppCompatActivity {
             swHost = (android.view.ViewGroup) getParent();
             swTopPx = Math.round((swDir < 0 ? swTop : swTopR) * d);
             swHhPx = Math.max(Math.round((swDir < 0 ? swH : swHR) * d), Math.round(200 * d));
-            try { android.view.View fr = swHost.findViewWithTag("ppFeedRv2"); if (fr != null && fr.getParent() == swHost && fr.getVisibility() == android.view.View.VISIBLE && fr.getHeight() > 0) { int ppWt = swTopPx; int ppBt = fr.getTop() + fr.getHeight(); swTopPx = Math.max(fr.getTop(), ppWt); swHhPx = Math.max(Math.round(200 * d), ppBt - swTopPx); } } catch (Throwable t) { }
+            try { android.view.View fr = swHost.findViewWithTag("ppFeedRv2"); if (fr != null && fr.getParent() == swHost && fr.getVisibility() == android.view.View.VISIBLE && fr.getHeight() > 0) { int ppWt = swTopPx; int ppBt = fr.getTop() + fr.getHeight(); boolean ppSc = fr.canScrollVertically(-1); if (ppSc) { swTopPx = fr.getTop(); swHhPx = fr.getHeight(); } else { swTopPx = Math.max(fr.getTop(), ppWt); swHhPx = Math.max(Math.round(200 * d), ppBt - swTopPx); } } } catch (Throwable t) { }
             swX0 = ev.getRawX(); swLx = swX0; swLt = ev.getEventTime(); swV = 0f; swDx = 0f;
             final int gen = ++swGen;
             postDelayed(swWatch, 800);
