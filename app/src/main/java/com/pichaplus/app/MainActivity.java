@@ -81,11 +81,11 @@ public class MainActivity extends AppCompatActivity {
     private FrameLayout fullscreenContainer;
     private android.view.View customView;
     private WebChromeClient.CustomViewCallback customViewCallback;
-    private static final String HOME_URL = "https://keromisec9-prog.github.io/picha-plus/";
+    private static final String HOME_URL = "https://mypicha.uk/";
 
     private static boolean isPichaMain(String url) {
         if (url == null) return false;
-        if (url.contains("keromisec9-prog.github.io/picha-plus")) return true;
+        if (url.contains("mypicha.uk")) return true;
         try {
             String h = android.net.Uri.parse(url).getHost();
             if (h == null) return false;
