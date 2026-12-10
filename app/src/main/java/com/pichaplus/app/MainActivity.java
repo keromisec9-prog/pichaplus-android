@@ -403,6 +403,67 @@ public class MainActivity extends AppCompatActivity {
         ppHome = new HomeController(this, webView);
         webView.addJavascriptInterface(ppHome, "PichaHome");
         webView.addJavascriptInterface(new FeedController(this, webView), "PichaFeedN");
+        final android.webkit.WebView ppTbW = webView;
+        final android.widget.FrameLayout[] ppTb = new android.widget.FrameLayout[1];
+        webView.addJavascriptInterface(new Object() {
+            @android.webkit.JavascriptInterface public void show(final boolean on) {
+                runOnUiThread(new Runnable() { @Override public void run() { try {
+                    android.view.ViewGroup root = (android.view.ViewGroup) findViewById(android.R.id.content);
+                    if (root == null) return;
+                    float d = getResources().getDisplayMetrics().density;
+                    if (ppTb[0] == null) {
+                        if (!on) return;
+                        android.widget.FrameLayout b = new android.widget.FrameLayout(MainActivity.this);
+                        android.graphics.drawable.GradientDrawable g = new android.graphics.drawable.GradientDrawable();
+                        g.setShape(android.graphics.drawable.GradientDrawable.OVAL); g.setColor(0xEB1B1B1B); g.setStroke(Math.round(d), 0x33FFFFFF);
+                        b.setBackground(g);
+                        final android.graphics.Path pth = androidx.core.graphics.PathParser.createPathFromPathData("M12 8l-6 6 1.41 1.41L12 10.83l4.59 4.58L18 14z");
+                        final android.graphics.Paint pp = new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG); pp.setColor(0xFFFFFFFF);
+                        android.view.View ic = new android.view.View(MainActivity.this) {
+                            @Override protected void onDraw(android.graphics.Canvas c) { float s = getWidth() / 24f; c.scale(s, s); c.drawPath(pth, pp); }
+                        };
+                        b.addView(ic, new android.widget.FrameLayout.LayoutParams(Math.round(26 * d), Math.round(26 * d), android.view.Gravity.CENTER));
+                        b.setOnClickListener(new android.view.View.OnClickListener() { @Override public void onClick(android.view.View x) {
+                            ppTbW.evaluateJavascript("window._ppTopGo&&window._ppTopGo()", null);
+                        } });
+                        final int slop = android.view.ViewConfiguration.get(MainActivity.this).getScaledTouchSlop();
+                        b.setOnTouchListener(new android.view.View.OnTouchListener() {
+                            float ox, oy, sx, sy; boolean drag;
+                            @Override public boolean onTouch(android.view.View v, android.view.MotionEvent e) {
+                                android.view.ViewGroup p = (android.view.ViewGroup) v.getParent();
+                                int a = e.getActionMasked();
+                                if (a == android.view.MotionEvent.ACTION_DOWN) {
+                                    sx = e.getRawX(); sy = e.getRawY(); ox = v.getX() - sx; oy = v.getY() - sy; drag = false;
+                                    v.animate().scaleX(0.92f).scaleY(0.92f).setDuration(80).start();
+                                    if (p != null) p.requestDisallowInterceptTouchEvent(true);
+                                    return true;
+                                }
+                                if (a == android.view.MotionEvent.ACTION_MOVE) {
+                                    if (!drag && Math.abs(e.getRawX() - sx) + Math.abs(e.getRawY() - sy) > slop) drag = true;
+                                    if (drag && p != null) {
+                                        v.setX(Math.max(0f, Math.min(e.getRawX() + ox, p.getWidth() - v.getWidth())));
+                                        v.setY(Math.max(0f, Math.min(e.getRawY() + oy, p.getHeight() - v.getHeight())));
+                                    }
+                                    return true;
+                                }
+                                if (a == android.view.MotionEvent.ACTION_UP || a == android.view.MotionEvent.ACTION_CANCEL) {
+                                    v.animate().scaleX(1f).scaleY(1f).setDuration(100).start();
+                                    if (!drag && a == android.view.MotionEvent.ACTION_UP) v.performClick();
+                                    return true;
+                                }
+                                return true;
+                            }
+                        });
+                        android.widget.FrameLayout.LayoutParams lp = new android.widget.FrameLayout.LayoutParams(Math.round(44 * d), Math.round(44 * d), android.view.Gravity.BOTTOM | android.view.Gravity.END);
+                        lp.bottomMargin = Math.round(74 * d); lp.rightMargin = Math.round(14 * d);
+                        b.setVisibility(android.view.View.GONE);
+                        root.addView(b, lp);
+                        ppTb[0] = b;
+                    }
+                    ppTb[0].setVisibility(on ? android.view.View.VISIBLE : android.view.View.GONE);
+                } catch (Throwable t) { } } });
+            }
+        }, "PichaTop");
         CastHelper dlnaCast = new CastHelper(this, webView);
         webView.addJavascriptInterface(dlnaCast, "PichaChromecast");
         if (castButton != null) dlnaCast.attach(castButton);
