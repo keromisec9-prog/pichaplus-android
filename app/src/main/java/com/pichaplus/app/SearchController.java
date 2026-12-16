@@ -347,7 +347,7 @@ public class SearchController {
             f.getChildAt(0).setClipToOutline(true);
             f.setLayoutParams(new RecyclerView.LayoutParams(inRow ? w : -1, hh));
             Glide.with(act).load(o.optString("img")).format(com.bumptech.glide.load.DecodeFormat.PREFER_RGB_565)
-                .override(w, hh).centerCrop().into((ImageView) f.getChildAt(0));
+                .override(w, hh).transform(o.optString("img").endsWith("mp-fallback.webp") ? new com.bumptech.glide.load.resource.bitmap.FitCenter() : new com.bumptech.glide.load.resource.bitmap.CenterCrop()).into((ImageView) f.getChildAt(0));
             TextView t = (TextView) f.getChildAt(1);
             t.setText(o.optString("t"));
             t.setVisibility(o.optString("t").length() > 0 ? View.VISIBLE : View.GONE);
