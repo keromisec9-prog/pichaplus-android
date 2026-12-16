@@ -67,7 +67,7 @@ public class SearchController {
     private void build(int start) {
         if (!(web.getParent() instanceof FrameLayout)) return;
         for (int i = 0; i < 4; i++) lists[i] = list(i);
-        pager = new RecyclerView(act);
+        pager = new Axis(2);
         final LinearLayoutManager lm = new LinearLayoutManager(act, RecyclerView.HORIZONTAL, false);
         pager.setLayoutManager(lm);
         pager.setAdapter(new RecyclerView.Adapter<RecyclerView.ViewHolder>() {
@@ -103,7 +103,7 @@ public class SearchController {
     }
 
     private RecyclerView list(final int n) {
-        RecyclerView r = new RecyclerView(act);
+        RecyclerView r = new Axis(0);
         r.setLayoutParams(new RecyclerView.LayoutParams(-1, -1));
         GridLayoutManager g = new GridLayoutManager(act, 3);
         g.setSpanSizeLookup(new GridLayoutManager.SpanSizeLookup() {
@@ -111,6 +111,13 @@ public class SearchController {
         });
         r.setLayoutManager(g);
         r.setItemAnimator(null);
+        r.addItemDecoration(new RecyclerView.ItemDecoration() {
+            public void getItemOffsets(android.graphics.Rect out, View v, RecyclerView list, RecyclerView.State st) {
+                if (!"round".equals(v.getTag())) { out.setEmpty(); return; }
+                int c = ((GridLayoutManager.LayoutParams) v.getLayoutParams()).getSpanIndex();
+                out.set(px(16 - 8 * c), px(4), px(8 * c), px(4));
+            }
+        });
         r.setPadding(0, px(104), 0, 0);
         r.setClipToPadding(false);
         r.addOnScrollListener(new RecyclerView.OnScrollListener() {
@@ -208,6 +215,32 @@ public class SearchController {
         }});
     }
 
+    private boolean onRow;
+
+    private class Axis extends RecyclerView {
+        private final int way;
+        private float x, y;
+        private int mine;
+        Axis(int way) { super(act); this.way = way; }
+        public boolean onInterceptTouchEvent(MotionEvent e) {
+            int a = e.getActionMasked();
+            if (a == MotionEvent.ACTION_DOWN) {
+                x = e.getRawX(); y = e.getRawY(); mine = 0;
+                if (way == 2) onRow = false;
+                if (way == 1) onRow = true;
+            } else if (a == MotionEvent.ACTION_MOVE) {
+                if (mine == 0) {
+                    float dx = Math.abs(e.getRawX() - x), dy = Math.abs(e.getRawY() - y);
+                    if (Math.max(dx, dy) <= android.view.ViewConfiguration.get(act).getScaledTouchSlop()) return false;
+                    boolean side = dx > dy * 1.5f;
+                    mine = (way == 0 ? !side : side && !(way == 2 && onRow)) ? 1 : -1;
+                }
+                if (mine < 0) return false;
+            }
+            return super.onInterceptTouchEvent(e);
+        }
+    }
+
     private FrameLayout cell() {
         FrameLayout f = new FrameLayout(act);
         f.setPadding(px(1), px(1), px(1), px(1));
@@ -244,14 +277,8 @@ public class SearchController {
         public RecyclerView.ViewHolder onCreateViewHolder(ViewGroup g, int type) {
             View v;
             if (type == 1) {
-                RecyclerView row = new RecyclerView(act);
+                RecyclerView row = new Axis(1);
                 row.setLayoutManager(new LinearLayoutManager(act, RecyclerView.HORIZONTAL, false));
-                row.addOnItemTouchListener(new RecyclerView.SimpleOnItemTouchListener() {
-                    public boolean onInterceptTouchEvent(RecyclerView r, MotionEvent e) {
-                        if (e.getAction() == MotionEvent.ACTION_DOWN) r.getParent().requestDisallowInterceptTouchEvent(true);
-                        return false;
-                    }
-                });
                 v = row;
             } else if (type == 2) {
                 android.widget.LinearLayout l = new android.widget.LinearLayout(act);
@@ -308,13 +335,25 @@ public class SearchController {
             int screen = web.getWidth();
             int w = inRow ? Math.round(screen * (float) o.optDouble("w")) : screen / 3;
             int hh = shorts ? w * 4 / 3 : w * 3 / 2;
+            boolean round = !inRow && !shorts;
+            if (round) { w = (screen - px(48)) / 3; hh = w * 3 / 2; }
+            f.setTag(round ? "round" : null);
+            int gap = round ? 0 : px(1);
+            f.setPadding(gap, gap, gap, gap);
+            GradientDrawable shape = new GradientDrawable();
+            shape.setColor(0xFF222222);
+            shape.setCornerRadius(round ? px(6) : 0);
+            f.getChildAt(0).setBackground(shape);
+            f.getChildAt(0).setClipToOutline(true);
             f.setLayoutParams(new RecyclerView.LayoutParams(inRow ? w : -1, hh));
             Glide.with(act).load(o.optString("img")).format(com.bumptech.glide.load.DecodeFormat.PREFER_RGB_565)
                 .override(w, hh).centerCrop().into((ImageView) f.getChildAt(0));
             TextView t = (TextView) f.getChildAt(1);
             t.setText(o.optString("t"));
             t.setVisibility(o.optString("t").length() > 0 ? View.VISIBLE : View.GONE);
-            t.setLayoutParams(new FrameLayout.LayoutParams(-2, -2, shorts ? Gravity.BOTTOM | Gravity.START : Gravity.CENTER));
+            FrameLayout.LayoutParams tl = new FrameLayout.LayoutParams(-2, -2, shorts ? Gravity.BOTTOM | Gravity.START : round ? Gravity.TOP | Gravity.START : Gravity.CENTER);
+            if (round) tl.setMargins(px(5), px(5), 0, 0);
+            t.setLayoutParams(tl);
             GradientDrawable bg = null;
             if (!shorts) { bg = new GradientDrawable(); bg.setColor(0xB3000000); bg.setCornerRadius(px(4)); }
             t.setBackground(bg);
