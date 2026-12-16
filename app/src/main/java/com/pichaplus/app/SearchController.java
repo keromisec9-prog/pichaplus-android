@@ -92,12 +92,6 @@ public class SearchController {
             public int getSpanSize(int i) { return data[n].optJSONObject(i).optString("k").equals("c") ? 1 : 3; }
         });
         r.setLayoutManager(g);
-        r.addOnScrollListener(new RecyclerView.OnScrollListener() {
-            public void onScrolled(RecyclerView v, int dx, int dy) {
-                if (dy > 0) js("fold(true)");
-                else if (dy < 0 && v.getScrollState() != RecyclerView.SCROLL_STATE_IDLE && !v.canScrollVertically(-1)) js("fold(false)");
-            }
-        });
         r.setAdapter(new Adapter() {
             JSONArray items() { return data[n]; }
         });
