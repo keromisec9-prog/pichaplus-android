@@ -403,6 +403,7 @@ public class MainActivity extends AppCompatActivity {
         ppHome = new HomeController(this, webView);
         webView.addJavascriptInterface(ppHome, "PichaHome");
         webView.addJavascriptInterface(new FeedController(this, webView), "PichaFeedN");
+        webView.addJavascriptInterface(new SearchController(this, webView), "PichaSearchN");
         final android.webkit.WebView ppTbW = webView;
         final android.widget.FrameLayout[] ppTb = new android.widget.FrameLayout[1];
         webView.addJavascriptInterface(new Object() {
