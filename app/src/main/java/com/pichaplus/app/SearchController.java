@@ -29,10 +29,10 @@ public class SearchController {
                 fg = text;
                 if (pager == null) build(p);
                 if (pager == null) return;
-                FrameLayout.LayoutParams lp = (FrameLayout.LayoutParams) pager.getLayoutParams();
+                FrameLayout.LayoutParams lp = (FrameLayout.LayoutParams) box.getLayoutParams();
                 int t = web.getTop() + px(top);
-                if (lp.topMargin != t) { lp.topMargin = t; pager.setLayoutParams(lp); }
-                pager.setBackgroundColor(bg);
+                if (lp.topMargin != t) { lp.topMargin = t; box.setLayoutParams(lp); }
+                box.setBackgroundColor(bg); paint(p);
                 if (json.length() > 0) {
                     JSONArray all = new JSONArray(json);
                     for (int i = 0; i < 4; i++) {
@@ -51,7 +51,7 @@ public class SearchController {
                         if (b - s - e > 0) ad.notifyItemRangeInserted(s, b - s - e);
                     }
                 }
-                pager.setVisibility(View.VISIBLE);
+                box.setVisibility(View.VISIBLE);
             } catch (Exception e) { }
         }});
     }
@@ -61,7 +61,7 @@ public class SearchController {
         }});
     }
     @JavascriptInterface public void hide() {
-        act.runOnUiThread(new Runnable() { public void run() { if (pager != null) pager.setVisibility(View.GONE); }});
+        act.runOnUiThread(new Runnable() { public void run() { if (box != null) box.setVisibility(View.GONE); }});
     }
 
     private void build(int start) {
@@ -90,12 +90,16 @@ public class SearchController {
                 if (s != RecyclerView.SCROLL_STATE_IDLE || !dragged) return;
                 dragged = false;
                 View v = snap.findSnapView(lm);
-                if (v != null) { page = lm.getPosition(v); js("page(" + page + ")"); }
+                if (v != null) { page = lm.getPosition(v); paint(page); js("page(" + page + ")"); }
             }
         });
         page = start;
         pager.scrollToPosition(start);
-        ((FrameLayout) web.getParent()).addView(pager, new FrameLayout.LayoutParams(-1, -1));
+        box = new FrameLayout(act);
+        box.addView(pager, new FrameLayout.LayoutParams(-1, -1));
+        header = header();
+        box.addView(header, new FrameLayout.LayoutParams(-1, px(104)));
+        ((FrameLayout) web.getParent()).addView(box, new FrameLayout.LayoutParams(-1, -1));
     }
 
     private RecyclerView list(final int n) {
@@ -107,10 +111,101 @@ public class SearchController {
         });
         r.setLayoutManager(g);
         r.setItemAnimator(null);
+        r.setPadding(0, px(104), 0, 0);
+        r.setClipToPadding(false);
+        r.addOnScrollListener(new RecyclerView.OnScrollListener() {
+            public void onScrolled(RecyclerView v, int dx, int dy) { if (n == page) sync(n); }
+        });
         r.setAdapter(new Adapter() {
             JSONArray items() { return data[n]; }
         });
         return r;
+    }
+
+    private FrameLayout box;
+    private android.widget.LinearLayout header;
+    private final android.widget.LinearLayout[] chips = new android.widget.LinearLayout[4];
+    private ImageView chipIcon;
+    private String iconUrl = "";
+
+    private android.widget.LinearLayout header() {
+        android.widget.LinearLayout h = new android.widget.LinearLayout(act), tabs = new android.widget.LinearLayout(act), row = new android.widget.LinearLayout(act);
+        h.setOrientation(android.widget.LinearLayout.VERTICAL);
+        int side = Math.round(d * 14.5f);
+        for (int i = 0; i < 2; i++) {
+            final boolean top = i == 0;
+            FrameLayout f = new FrameLayout(act);
+            TextView t = new TextView(act);
+            t.setText(top ? "Top" : "Users");
+            t.setTextSize(16);
+            t.setTypeface(null, android.graphics.Typeface.BOLD);
+            t.setTextColor(top ? fg : 0xFF8A8A8A);
+            t.setGravity(Gravity.CENTER);
+            f.addView(t, new FrameLayout.LayoutParams(-1, -1));
+            View line = new View(act);
+            line.setBackgroundColor(top ? 0xFFE5B93C : 0x1FFFFFFF);
+            f.addView(line, new FrameLayout.LayoutParams(-1, px(top ? 3 : 1), Gravity.BOTTOM));
+            if (!top) f.setOnClickListener(new View.OnClickListener() { public void onClick(View v) { js("act('users')"); }});
+            tabs.addView(f, new android.widget.LinearLayout.LayoutParams(0, -1, 1));
+        }
+        tabs.setPadding(side, 0, side, 0);
+        h.addView(tabs, new android.widget.LinearLayout.LayoutParams(-1, px(44)));
+        String[] names = {"All", "Movies", "Series", "Shorts"};
+        for (int i = 0; i < 4; i++) {
+            final int n = i;
+            android.widget.LinearLayout c = new android.widget.LinearLayout(act);
+            c.setGravity(Gravity.CENTER);
+            c.setPadding(px(16), 0, px(16), 0);
+            if (i == 3) {
+                chipIcon = new ImageView(act);
+                android.widget.LinearLayout.LayoutParams ip = new android.widget.LinearLayout.LayoutParams(px(18), px(18));
+                ip.rightMargin = px(5);
+                c.addView(chipIcon, ip);
+                if (iconUrl.length() > 0) Glide.with(act).load(iconUrl).into(chipIcon);
+            }
+            TextView t = new TextView(act);
+            t.setText(names[i]);
+            t.setTextSize(14);
+            c.addView(t);
+            c.setOnClickListener(new View.OnClickListener() { public void onClick(View v) {
+                page = n; paint(n); pager.smoothScrollToPosition(n); js("page(" + n + ")");
+            }});
+            android.widget.LinearLayout.LayoutParams cp = new android.widget.LinearLayout.LayoutParams(-2, px(36));
+            cp.rightMargin = px(8);
+            row.addView(c, cp);
+            chips[i] = c;
+        }
+        row.setPadding(side, 0, side, 0);
+        android.widget.LinearLayout.LayoutParams rp = new android.widget.LinearLayout.LayoutParams(-1, px(36));
+        rp.topMargin = px(14);
+        h.addView(row, rp);
+        return h;
+    }
+
+    private void paint(int p) {
+        for (int i = 0; i < 4; i++) {
+            GradientDrawable g = new GradientDrawable();
+            g.setCornerRadius(px(18));
+            if (i == p) g.setColor(0xFFF0A500); else g.setStroke(px(1), 0x66808080);
+            chips[i].setBackground(g);
+            ((TextView) chips[i].getChildAt(chips[i].getChildCount() - 1)).setTextColor(i == p ? 0xFF111111 : fg);
+        }
+        sync(p);
+    }
+
+    private void sync(int n) {
+        if (header == null || lists[n] == null) return;
+        int h = px(104);
+        View v = lists[n].getLayoutManager().findViewByPosition(0);
+        header.setTranslationY(v != null ? Math.max(-h, Math.min(0, v.getTop() - h)) : lists[n].canScrollVertically(-1) ? -h : 0);
+    }
+
+    @JavascriptInterface public void icon(final String url) {
+        act.runOnUiThread(new Runnable() { public void run() {
+            if (url.equals(iconUrl)) return;
+            iconUrl = url;
+            if (chipIcon != null) Glide.with(act).load(url).into(chipIcon);
+        }});
     }
 
     private FrameLayout cell() {
@@ -133,7 +228,7 @@ public class SearchController {
             if (pager == null) return;
             for (int i = 0; i < 4; i++) { if (lists[i] != null) lists[i].setAdapter(null); lists[i] = null; data[i] = null; }
             pager.setAdapter(null);
-            ((ViewGroup) pager.getParent()).removeView(pager);
+            ((ViewGroup) box.getParent()).removeView(box); box = null; header = null;
             pager = null;
             page = 0;
         }});
