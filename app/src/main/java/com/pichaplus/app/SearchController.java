@@ -98,6 +98,32 @@ public class SearchController {
         return r;
     }
 
+    private FrameLayout cell() {
+        FrameLayout f = new FrameLayout(act);
+        f.setPadding(px(1), px(1), px(1), px(1));
+        ImageView img = new ImageView(act);
+        img.setBackgroundColor(0xFF222222);
+        f.addView(img, new FrameLayout.LayoutParams(-1, -1));
+        TextView t = new TextView(act);
+        t.setTextColor(0xFFFFFFFF);
+        t.setTextSize(11);
+        t.setShadowLayer(px(3), 0, 1, 0xFF000000);
+        t.setPadding(px(6), px(3), px(6), px(3));
+        f.addView(t, new FrameLayout.LayoutParams(-2, -2));
+        return f;
+    }
+
+    @JavascriptInterface public void release() {
+        act.runOnUiThread(new Runnable() { public void run() {
+            if (pager == null) return;
+            for (int i = 0; i < 4; i++) { if (lists[i] != null) lists[i].setAdapter(null); lists[i] = null; data[i] = null; }
+            pager.setAdapter(null);
+            ((ViewGroup) pager.getParent()).removeView(pager);
+            pager = null;
+            page = 0;
+        }});
+    }
+
     private abstract class Adapter extends RecyclerView.Adapter<RecyclerView.ViewHolder> {
         abstract JSONArray items();
         public int getItemCount() { return items() == null ? 0 : items().length(); }
@@ -118,9 +144,13 @@ public class SearchController {
                 });
                 v = row;
             } else if (type == 2) v = new TextView(act);
-            else v = new FrameLayout(act);
+            else v = cell();
             v.setLayoutParams(new RecyclerView.LayoutParams(-1, -2));
             return new RecyclerView.ViewHolder(v) { };
+        }
+        public void onViewRecycled(RecyclerView.ViewHolder h) {
+            if (h.itemView instanceof RecyclerView) ((RecyclerView) h.itemView).setAdapter(null);
+            else if (h.itemView instanceof FrameLayout) Glide.with(act.getApplicationContext()).clear(((FrameLayout) h.itemView).getChildAt(0));
         }
         public void onBindViewHolder(RecyclerView.ViewHolder h, int i) {
             final JSONObject o = items().optJSONObject(i);
@@ -142,26 +172,20 @@ public class SearchController {
                 return;
             }
             FrameLayout f = (FrameLayout) h.itemView;
-            f.removeAllViews();
             boolean inRow = o.has("w"), shorts = o.optInt("s") == 1;
             int screen = web.getWidth();
             int w = inRow ? Math.round(screen * (float) o.optDouble("w")) : screen / 3;
             int hh = shorts ? w * 4 / 3 : w * 3 / 2;
             f.setLayoutParams(new RecyclerView.LayoutParams(inRow ? w : -1, hh));
-            f.setPadding(px(1), px(1), px(1), px(1));
-            ImageView img = new ImageView(act);
-            img.setScaleType(ImageView.ScaleType.CENTER_CROP);
-            img.setBackgroundColor(0xFF222222);
-            f.addView(img, new FrameLayout.LayoutParams(-1, -1));
-            Glide.with(act).load(o.optString("img")).override(w, hh).centerCrop().into(img);
-            TextView t = new TextView(act);
+            Glide.with(act).load(o.optString("img")).format(com.bumptech.glide.load.DecodeFormat.PREFER_RGB_565)
+                .override(w, hh).centerCrop().into((ImageView) f.getChildAt(0));
+            TextView t = (TextView) f.getChildAt(1);
             t.setText(o.optString("t"));
-            t.setTextColor(0xFFFFFFFF);
-            t.setTextSize(11);
-            t.setShadowLayer(px(3), 0, 1, 0xFF000000);
-            t.setPadding(px(6), px(3), px(6), px(3));
-            if (!shorts) { GradientDrawable b = new GradientDrawable(); b.setColor(0xB3000000); b.setCornerRadius(px(4)); t.setBackground(b); }
-            if (o.optString("t").length() > 0) f.addView(t, new FrameLayout.LayoutParams(-2, -2, shorts ? Gravity.BOTTOM | Gravity.START : Gravity.CENTER));
+            t.setVisibility(o.optString("t").length() > 0 ? View.VISIBLE : View.GONE);
+            t.setLayoutParams(new FrameLayout.LayoutParams(-2, -2, shorts ? Gravity.BOTTOM | Gravity.START : Gravity.CENTER));
+            GradientDrawable bg = null;
+            if (!shorts) { bg = new GradientDrawable(); bg.setColor(0xB3000000); bg.setCornerRadius(px(4)); }
+            t.setBackground(bg);
             f.setOnClickListener(new View.OnClickListener() { public void onClick(View v) {
                 js("open(" + JSONObject.quote(o.optString("id")) + "," + o.optInt("s") + ")");
             }});
