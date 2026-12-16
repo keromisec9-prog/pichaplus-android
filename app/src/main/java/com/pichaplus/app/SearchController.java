@@ -35,7 +35,21 @@ public class SearchController {
                 pager.setBackgroundColor(bg);
                 if (json.length() > 0) {
                     JSONArray all = new JSONArray(json);
-                    for (int i = 0; i < 4; i++) { data[i] = all.getJSONArray(i); lists[i].getAdapter().notifyDataSetChanged(); }
+                    for (int i = 0; i < 4; i++) {
+                        JSONArray o = data[i], n = all.getJSONArray(i);
+                        data[i] = n;
+                        RecyclerView.Adapter<?> ad = lists[i].getAdapter();
+                        int a = o == null ? 0 : o.length(), b = n.length(), m = Math.min(a, b), s = 0, e = 0;
+                        while (s < m && o.get(s).toString().equals(n.get(s).toString())) s++;
+                        if (s == 0 && m > 0 && "h".equals(n.getJSONObject(0).optString("k"))) {
+                            ad.notifyItemChanged(0);
+                            s = 1;
+                            while (s < m && o.get(s).toString().equals(n.get(s).toString())) s++;
+                        }
+                        while (e < m - s && o.get(a - 1 - e).toString().equals(n.get(b - 1 - e).toString())) e++;
+                        if (a - s - e > 0) ad.notifyItemRangeRemoved(s, a - s - e);
+                        if (b - s - e > 0) ad.notifyItemRangeInserted(s, b - s - e);
+                    }
                 }
                 pager.setVisibility(View.VISIBLE);
             } catch (Exception e) { }
@@ -92,6 +106,7 @@ public class SearchController {
             public int getSpanSize(int i) { return data[n].optJSONObject(i).optString("k").equals("c") ? 1 : 3; }
         });
         r.setLayoutManager(g);
+        r.setItemAnimator(null);
         r.setAdapter(new Adapter() {
             JSONArray items() { return data[n]; }
         });
@@ -129,7 +144,7 @@ public class SearchController {
         public int getItemCount() { return items() == null ? 0 : items().length(); }
         public int getItemViewType(int i) {
             String k = items().optJSONObject(i).optString("k");
-            return k.equals("c") ? 0 : k.equals("r") ? 1 : 2;
+            return k.equals("c") ? 0 : k.equals("r") ? 1 : k.equals("h") ? 2 : 3;
         }
         public RecyclerView.ViewHolder onCreateViewHolder(ViewGroup g, int type) {
             View v;
@@ -143,7 +158,13 @@ public class SearchController {
                     }
                 });
                 v = row;
-            } else if (type == 2) v = new TextView(act);
+            } else if (type == 2) {
+                android.widget.LinearLayout l = new android.widget.LinearLayout(act);
+                l.setGravity(Gravity.CENTER_VERTICAL);
+                l.addView(new TextView(act), new android.widget.LinearLayout.LayoutParams(0, -2, 1));
+                l.addView(new TextView(act), new android.widget.LinearLayout.LayoutParams(-2, -2));
+                v = l;
+            } else if (type == 3) v = new TextView(act);
             else v = cell();
             v.setLayoutParams(new RecyclerView.LayoutParams(-1, -2));
             return new RecyclerView.ViewHolder(v) { };
@@ -160,6 +181,22 @@ public class SearchController {
                 return;
             }
             if (getItemViewType(i) == 2) {
+                android.widget.LinearLayout l = (android.widget.LinearLayout) h.itemView;
+                String[] parts = o.optString("t").split(" \u00b7 ", 2);
+                for (int j = 0; j < 2; j++) {
+                    TextView x = (TextView) l.getChildAt(j);
+                    x.setText(parts.length > j ? parts[j] : "");
+                    x.setTextColor(0xFFF0A500);
+                    x.setTextSize(j == 0 ? 17 : 14);
+                    x.setTypeface(null, j == 0 ? android.graphics.Typeface.BOLD : android.graphics.Typeface.NORMAL);
+                    x.setPadding(px(14), px(14), px(14), px(12));
+                }
+                l.setOnClickListener(new View.OnClickListener() { public void onClick(View v) {
+                    js("act('" + o.optString("a") + "')");
+                }});
+                return;
+            }
+            if (getItemViewType(i) == 3) {
                 TextView t = (TextView) h.itemView;
                 t.setText(o.optString("t"));
                 t.setTextColor(0xFFF0A500);
