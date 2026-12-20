@@ -595,7 +595,8 @@ public class MainActivity extends AppCompatActivity {
                 }
                 // Force downloads through DownloadManager instead of letting WebView
                 // render video/mp4 URLs inline as a player.
-                if (url.contains("/download?") || url.contains("/download-episode?")) {
+                boolean isG = request.getUrl().getHost() != null && request.getUrl().getHost().endsWith("google.com");
+                if (!isG && (url.contains("/download?") || url.contains("/download-episode?"))) {
                     DownloadManager.Request dmRequest = new DownloadManager.Request(Uri.parse(url));
                     dmRequest.setDescription("Downloading via Picha+...");
                     dmRequest.setNotificationVisibility(
@@ -623,6 +624,7 @@ public class MainActivity extends AppCompatActivity {
                     view.loadUrl(OFFLINE_URL);
                     return true;
                 }
+                if (isG) view.evaluateJavascript("try{PichaHome.hide()}catch(e){}", null);
                 view.loadUrl(url);
                 return true;
             }
