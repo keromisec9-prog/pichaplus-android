@@ -624,13 +624,17 @@ public class MainActivity extends AppCompatActivity {
                     view.loadUrl(OFFLINE_URL);
                     return true;
                 }
-                if (isG) view.evaluateJavascript("try{PichaHome.hide()}catch(e){}", null);
+                if (isG) { view.setBackgroundColor(android.graphics.Color.WHITE); view.evaluateJavascript("try{PichaHome.hide()}catch(e){}", null); }
                 view.loadUrl(url);
                 return true;
             }
 
             @Override
             public void onPageFinished(WebView view, String url) {
+                String ppH = url == null ? null : android.net.Uri.parse(url).getHost();
+                boolean ppG = ppH != null && ppH.endsWith("google.com");
+                view.setBackgroundColor(ppG ? android.graphics.Color.WHITE : android.graphics.Color.parseColor("#0f0f0f"));
+                if (ppG) view.evaluateJavascript("(function(){if(document.getElementById('ppBk'))return;var b=document.createElement('button');b.id='ppBk';b.textContent='Back';b.style.cssText='position:fixed;top:12px;left:12px;z-index:2147483647;padding:10px 18px;background:#e50914;color:#fff;border:0;border-radius:20px;font-size:15px';b.onclick=function(){if(history.length>1)history.back();else location.href='https://mypicha.uk/'};document.body.appendChild(b);})()", null);
                 view.evaluateJavascript(
                     "(function(){ return localStorage.getItem('pichaplus_session'); })()",
                     value -> {
@@ -1277,6 +1281,10 @@ public class MainActivity extends AppCompatActivity {
     }
 
     private void ppBackRest() {
+        if (webView.getUrl() != null && webView.getUrl().contains("google.com")) {
+            if (webView.canGoBack()) webView.goBack(); else webView.loadUrl(HOME_URL);
+            return;
+        }
         if (ppShorts != null && ppShorts.handleBack()) return;
         if (customView != null) {
             webView.getWebChromeClient().onHideCustomView();
