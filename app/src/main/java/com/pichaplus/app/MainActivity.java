@@ -541,42 +541,10 @@ public class MainActivity extends AppCompatActivity {
                     }).start();
                     return;
                 }
-                if (mimeType != null && mimeType.toLowerCase().startsWith("text/html")) {
-                    final String pageUrl = url, pageUa = userAgent;
-                    new Thread(() -> {
-                        try {
-                            java.net.HttpURLConnection hc = (java.net.HttpURLConnection) new java.net.URL(pageUrl).openConnection();
-                            hc.setRequestProperty("User-Agent", pageUa);
-                            String hck = CookieManager.getInstance().getCookie(pageUrl);
-                            if (hck != null) hc.setRequestProperty("Cookie", hck);
-                            hc.setConnectTimeout(15000); hc.setReadTimeout(20000);
-                            java.io.InputStream hin = hc.getInputStream();
-                            java.io.ByteArrayOutputStream hbo = new java.io.ByteArrayOutputStream();
-                            byte[] hbuf = new byte[8192]; int hn;
-                            while ((hn = hin.read(hbuf)) > 0 && hbo.size() < 2000000) hbo.write(hbuf, 0, hn);
-                            final String html = hbo.toString("UTF-8");
-                            final String base = hc.getURL().toString();
-                            runOnUiThread(() -> webView.loadDataWithBaseURL(base, html, "text/html", "UTF-8", null));
-                        } catch (Exception e) {}
-                    }).start();
-                    return;
-                }
                 boolean isApk = (mimeType != null && mimeType.contains("android.package-archive"))
                     || (contentDisposition != null && contentDisposition.toLowerCase().contains(".apk"))
                     || url.split("\\?")[0].toLowerCase().endsWith(".apk");
                 if (isApk) { ppInstallApk(url, userAgent); return; }
-                boolean vid = mimeType == null || mimeType.isEmpty() || mimeType.startsWith("video/") || mimeType.equals("application/octet-stream") || url.toLowerCase().contains(".mp4");
-                if (!vid) {
-                    DownloadManager.Request r2 = new DownloadManager.Request(Uri.parse(url));
-                    r2.setMimeType(mimeType);
-                    r2.addRequestHeader("User-Agent", userAgent);
-                    String ck2 = CookieManager.getInstance().getCookie(url);
-                    if (ck2 != null) r2.addRequestHeader("Cookie", ck2);
-                    r2.setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED);
-                    r2.setDestinationInExternalPublicDir(Environment.DIRECTORY_DOWNLOADS, android.webkit.URLUtil.guessFileName(url, contentDisposition, mimeType));
-                    ((DownloadManager) getSystemService(DOWNLOAD_SERVICE)).enqueue(r2);
-                    return;
-                }
                 boolean vid = mimeType == null || mimeType.isEmpty() || mimeType.startsWith("video/") || mimeType.equals("application/octet-stream") || url.toLowerCase().contains(".mp4");
                 if (!vid) {
                     DownloadManager.Request r2 = new DownloadManager.Request(Uri.parse(url));
