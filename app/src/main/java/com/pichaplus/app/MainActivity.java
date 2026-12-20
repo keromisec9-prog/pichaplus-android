@@ -404,6 +404,7 @@ public class MainActivity extends AppCompatActivity {
         webView.addJavascriptInterface(ppHome, "PichaHome");
         webView.addJavascriptInterface(new FeedController(this, webView), "PichaFeedN");
         webView.addJavascriptInterface(new SearchController(this, webView), "PichaSearchN");
+        webView.addJavascriptInterface(new Object() { @android.webkit.JavascriptInterface public boolean ok() { return true; } }, "PichaApk");
         final android.webkit.WebView ppTbW = webView;
         final android.widget.FrameLayout[] ppTb = new android.widget.FrameLayout[1];
         webView.addJavascriptInterface(new Object() {
@@ -520,6 +521,10 @@ public class MainActivity extends AppCompatActivity {
             public void onDownloadStart(String url, String userAgent,
                                         String contentDisposition, String mimeType,
                                         long contentLength) {
+                boolean isApk = (mimeType != null && mimeType.contains("android.package-archive"))
+                    || (contentDisposition != null && contentDisposition.toLowerCase().contains(".apk"))
+                    || url.split("\\?")[0].toLowerCase().endsWith(".apk");
+                if (isApk) { ppInstallApk(url, userAgent); return; }
                 DownloadManager.Request request = new DownloadManager.Request(Uri.parse(url));
                 request.setMimeType("video/mp4");
                 request.addRequestHeader("User-Agent", userAgent);
@@ -815,6 +820,41 @@ public class MainActivity extends AppCompatActivity {
 
     static volatile boolean ppAutofillOn = true;
     private Boolean ppLastAutofill = null;
+
+    private void ppInstallApk(String url, String ua) {
+        try {
+            if (android.os.Build.VERSION.SDK_INT >= 26 && !getPackageManager().canRequestPackageInstalls()) {
+                android.widget.Toast.makeText(this, "Allow installs from Picha+, come back, then tap Download again", android.widget.Toast.LENGTH_LONG).show();
+                startActivity(new Intent(android.provider.Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:" + getPackageName())));
+                return;
+            }
+            final DownloadManager dm = (DownloadManager) getSystemService(DOWNLOAD_SERVICE);
+            DownloadManager.Request r = new DownloadManager.Request(Uri.parse(url));
+            r.setMimeType("application/vnd.android.package-archive");
+            r.addRequestHeader("User-Agent", ua);
+            String ck = CookieManager.getInstance().getCookie(url);
+            if (ck != null) r.addRequestHeader("Cookie", ck);
+            r.setTitle("Picha+ update");
+            r.setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED);
+            r.setDestinationInExternalPublicDir(Environment.DIRECTORY_DOWNLOADS, "MyPicha-update-" + System.currentTimeMillis() + ".apk");
+            final long id = dm.enqueue(r);
+            android.widget.Toast.makeText(this, "Downloading update...", android.widget.Toast.LENGTH_SHORT).show();
+            android.content.BroadcastReceiver rc = new android.content.BroadcastReceiver() {
+                @Override public void onReceive(android.content.Context c, Intent i) {
+                    if (i.getLongExtra(DownloadManager.EXTRA_DOWNLOAD_ID, -1) != id) return;
+                    try { unregisterReceiver(this); } catch (Exception e) {}
+                    Uri u = dm.getUriForDownloadedFile(id);
+                    if (u == null) { android.widget.Toast.makeText(MainActivity.this, "Update download failed", android.widget.Toast.LENGTH_LONG).show(); return; }
+                    Intent in = new Intent(Intent.ACTION_VIEW);
+                    in.setDataAndType(u, "application/vnd.android.package-archive");
+                    in.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_ACTIVITY_NEW_TASK);
+                    startActivity(in);
+                }
+            };
+            android.content.IntentFilter f = new android.content.IntentFilter(DownloadManager.ACTION_DOWNLOAD_COMPLETE);
+            if (android.os.Build.VERSION.SDK_INT >= 33) registerReceiver(rc, f, android.content.Context.RECEIVER_EXPORTED); else registerReceiver(rc, f);
+        } catch (Exception e) {}
+    }
 
     static class PPWebView extends WebView {
         PPWebView(android.content.Context c) { super(c); swInit(); }
