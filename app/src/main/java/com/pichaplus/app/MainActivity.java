@@ -875,7 +875,7 @@ public class MainActivity extends AppCompatActivity {
             r.addRequestHeader("User-Agent", ua);
             String ck = CookieManager.getInstance().getCookie(url);
             if (ck != null) r.addRequestHeader("Cookie", ck);
-            r.setTitle("Picha+ update");
+            r.setTitle("MyPicha+ update");
             r.setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED);
             r.setDestinationInExternalPublicDir(Environment.DIRECTORY_DOWNLOADS, "MyPicha-update-" + System.currentTimeMillis() + ".apk");
             final long id = dm.enqueue(r);
