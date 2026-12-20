@@ -521,56 +521,59 @@ public class MainActivity extends AppCompatActivity {
             public void onDownloadStart(String url, String userAgent,
                                         String contentDisposition, String mimeType,
                                         long contentLength) {
-                if (mimeType != null && mimeType.toLowerCase().startsWith("text/html")) {
-                    final String pageUrl = url, pageUa = userAgent;
-                    new Thread(() -> {
+                final String dUrl = url, dUa = userAgent, dCd = contentDisposition, dMime = mimeType;
+                android.widget.Toast.makeText(MainActivity.this, "Checking file...", android.widget.Toast.LENGTH_SHORT).show();
+                new Thread(() -> {
+                    String kind = "other", base = dUrl, html = null;
+                    try {
+                        java.net.HttpURLConnection hc = (java.net.HttpURLConnection) new java.net.URL(dUrl).openConnection();
+                        hc.setRequestProperty("User-Agent", dUa);
+                        String ck = CookieManager.getInstance().getCookie(dUrl);
+                        if (ck != null) hc.setRequestProperty("Cookie", ck);
+                        hc.setConnectTimeout(15000); hc.setReadTimeout(20000);
+                        java.io.InputStream in = hc.getInputStream();
+                        byte[] head = new byte[512]; int n = 0, rd;
+                        while (n < head.length && (rd = in.read(head, n, head.length - n)) > 0) n += rd;
+                        base = hc.getURL().toString();
+                        String h = new String(head, 0, n, "ISO-8859-1");
+                        if (n > 4 && head[0] == 'P' && head[1] == 'K') kind = "zip";
+                        else if (n > 8 && h.substring(4, 8).equals("ftyp")) kind = "video";
+                        else if (h.trim().startsWith("<")) {
+                            kind = "html";
+                            java.io.ByteArrayOutputStream bo = new java.io.ByteArrayOutputStream();
+                            bo.write(head, 0, n);
+                            byte[] buf = new byte[8192]; int k;
+                            while ((k = in.read(buf)) > 0 && bo.size() < 2000000) bo.write(buf, 0, k);
+                            html = bo.toString("UTF-8");
+                        }
+                        hc.disconnect();
+                    } catch (Exception e) {}
+                    final String fk = kind, fb = base, fh = html;
+                    runOnUiThread(() -> {
                         try {
-                            java.net.HttpURLConnection hc = (java.net.HttpURLConnection) new java.net.URL(pageUrl).openConnection();
-                            hc.setRequestProperty("User-Agent", pageUa);
-                            String hck = CookieManager.getInstance().getCookie(pageUrl);
-                            if (hck != null) hc.setRequestProperty("Cookie", hck);
-                            hc.setConnectTimeout(15000); hc.setReadTimeout(20000);
-                            java.io.InputStream hin = hc.getInputStream();
-                            java.io.ByteArrayOutputStream hbo = new java.io.ByteArrayOutputStream();
-                            byte[] hbuf = new byte[8192]; int hn;
-                            while ((hn = hin.read(hbuf)) > 0 && hbo.size() < 2000000) hbo.write(hbuf, 0, hn);
-                            final String html = hbo.toString("UTF-8");
-                            final String base = hc.getURL().toString();
-                            runOnUiThread(() -> webView.loadDataWithBaseURL(base, html, "text/html", "UTF-8", null));
+                            boolean apkHint = (dMime != null && dMime.contains("android.package-archive"))
+                                || (dCd != null && dCd.toLowerCase().contains(".apk"))
+                                || dUrl.split("\\?")[0].toLowerCase().endsWith(".apk")
+                                || dUrl.contains("google.com");
+                            if (fk.equals("html")) { webView.loadDataWithBaseURL(fb, fh, "text/html", "UTF-8", null); return; }
+                            if (fk.equals("zip") && apkHint) { ppInstallApk(dUrl, dUa); return; }
+                            DownloadManager.Request rq = new DownloadManager.Request(Uri.parse(dUrl));
+                            rq.addRequestHeader("User-Agent", dUa);
+                            String c2 = CookieManager.getInstance().getCookie(dUrl);
+                            if (c2 != null) rq.addRequestHeader("Cookie", c2);
+                            rq.setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED);
+                            if (fk.equals("video")) {
+                                rq.setMimeType("video/mp4");
+                                rq.setDescription("Downloading via Picha+...");
+                                rq.setDestinationInExternalPublicDir(Environment.DIRECTORY_DOWNLOADS, "picha_" + System.currentTimeMillis() + ".mp4");
+                            } else {
+                                if (dMime != null && dMime.length() > 0) rq.setMimeType(dMime);
+                                rq.setDestinationInExternalPublicDir(Environment.DIRECTORY_DOWNLOADS, android.webkit.URLUtil.guessFileName(dUrl, dCd, dMime));
+                            }
+                            ((DownloadManager) getSystemService(DOWNLOAD_SERVICE)).enqueue(rq);
                         } catch (Exception e) {}
-                    }).start();
-                    return;
-                }
-                boolean isApk = (mimeType != null && mimeType.contains("android.package-archive"))
-                    || (contentDisposition != null && contentDisposition.toLowerCase().contains(".apk"))
-                    || url.split("\\?")[0].toLowerCase().endsWith(".apk");
-                if (isApk) { ppInstallApk(url, userAgent); return; }
-                boolean vid = mimeType == null || mimeType.isEmpty() || mimeType.startsWith("video/") || mimeType.equals("application/octet-stream") || url.toLowerCase().contains(".mp4");
-                if (!vid) {
-                    DownloadManager.Request r2 = new DownloadManager.Request(Uri.parse(url));
-                    r2.setMimeType(mimeType);
-                    r2.addRequestHeader("User-Agent", userAgent);
-                    String ck2 = CookieManager.getInstance().getCookie(url);
-                    if (ck2 != null) r2.addRequestHeader("Cookie", ck2);
-                    r2.setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED);
-                    r2.setDestinationInExternalPublicDir(Environment.DIRECTORY_DOWNLOADS, android.webkit.URLUtil.guessFileName(url, contentDisposition, mimeType));
-                    ((DownloadManager) getSystemService(DOWNLOAD_SERVICE)).enqueue(r2);
-                    return;
-                }
-                DownloadManager.Request request = new DownloadManager.Request(Uri.parse(url));
-                request.setMimeType("video/mp4");
-                request.addRequestHeader("User-Agent", userAgent);
-                request.addRequestHeader("Cookie", CookieManager.getInstance().getCookie(url));
-                request.setDescription("Downloading via Picha+...");
-                request.setNotificationVisibility(
-                    DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED
-                );
-                request.setDestinationInExternalPublicDir(
-                    Environment.DIRECTORY_DOWNLOADS,
-                    "picha_" + System.currentTimeMillis() + ".mp4"
-                );
-                DownloadManager dm = (DownloadManager) getSystemService(DOWNLOAD_SERVICE);
-                dm.enqueue(request);
+                    });
+                }).start();
             }
         });
 
